@@ -132,6 +132,14 @@ fn load_file<T: for<'de> Deserialize<'de>>(dir: &Path, name: &str) -> Result<T> 
 }
 
 impl GameConfig {
+    pub fn crop(&self, id: &str) -> Option<&Crop> {
+        self.crops.crops.iter().find(|c| c.id == id)
+    }
+
+    pub fn plot_cost(&self, index: u32) -> Option<u64> {
+        self.progression.plots.iter().find(|p| p.index == index).map(|p| p.cost_coins)
+    }
+
     pub fn load(dir: impl AsRef<Path>) -> Result<Self> {
         let dir = dir.as_ref();
         let config = Self {

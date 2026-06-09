@@ -1,6 +1,7 @@
 mod auth;
 mod config;
 mod error;
+mod farm;
 mod player;
 mod state;
 
@@ -41,6 +42,11 @@ async fn main() -> anyhow::Result<()> {
         .route("/v1/config", get(get_config))
         .route("/v1/auth/guest", post(auth::guest_login))
         .route("/v1/player/me", get(player::get_me))
+        .route("/v1/farm", get(farm::get_farm))
+        .route("/v1/farm/plots/buy", post(farm::buy_plot))
+        .route("/v1/farm/plant", post(farm::plant))
+        .route("/v1/farm/harvest", post(farm::harvest))
+        .route("/v1/sell", post(farm::sell))
         .with_state(app_state);
 
     let addr = std::env::var("BIND_ADDR").unwrap_or_else(|_| "0.0.0.0:3000".to_string());
