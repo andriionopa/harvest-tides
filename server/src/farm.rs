@@ -229,44 +229,90 @@ pub async fn sell(
     if req.amount <= 0 {
         return Err(ApiError::BadRequest("кількість має бути більшою за 0".into()));
     }
-    let crop = state
-        .config
-        .crop(&req.item_id)
-        .ok_or_else(|| ApiError::BadRequest(format!("невідомий товар '{}'", req.item_id)))?;
+
+    let (display_name, unit_coins, unit_leaves) = if let Some(crop) = state.config.crop(&req.item_id)
+    {
+        (crop.name_uk.clone(), crop.raw_sell_price_coins as i64, 0i64)
+    } else {
+        let (product_id, premium) = match req.item_id.strip_prefix("premium:") {
+            Some(id) => (id, true),
+            None => (req.item_id.as_str(), false),
+        };
+        let product = state
+            .config
+            .product(product_id)
+            .ok_or_else(|| ApiError::BadRequest(format!("невідомий товар '{}'", req.item_id)))?;
+        let unit_coins = if premium {
+            (product.sell_price_coins as f64 * state.config.products.premium_price_multiplier)
+                .floor() as i64
+        } else {
+            product.sell_price_coins as i64
+        };
+        let name = if premium {
+            format!("{} (преміум)", product.name_uk)
+        } else {
+            product.name_uk.clone()
+        };
+        (name, unit_coins, product.reputation_leaves as i64)
+    };
 
     let mut tx = state.pool.begin().await?;
-    lock_player(&mut tx, auth.player_id).await?;
+    let player_before = lock_player(&mut tx, auth.player_id).await?;
 
     let updated = sqlx::query(
         "UPDATE inventory SET amount = amount - $3
          WHERE player_id = $1 AND item_id = $2 AND amount >= $3",
     )
     .bind(auth.player_id)
-    .bind(&crop.id)
+    .bind(&req.item_id)
     .bind(req.amount)
     .execute(&mut *tx)
     .await?;
     if updated.rows_affected() == 0 {
-        return Err(ApiError::BadRequest(format!("недостатньо '{}' на складі", crop.name_uk)));
+        return Err(ApiError::BadRequest(format!("недостатньо '{}' на складі", display_name)));
     }
 
-    let coins_gained = crop.raw_sell_price_coins as i64 * req.amount;
-    sqlx::query("UPDATE players SET coins = coins + $1, updated_at = now() WHERE id = $2")
-        .bind(coins_gained)
-        .bind(auth.player_id)
-        .execute(&mut *tx)
-        .await?;
+    let coins_gained = unit_coins * req.amount;
+    let leaves_gained = unit_leaves * req.amount;
+    let new_lifetime: i64 = sqlx::query_scalar(
+        "UPDATE players
+         SET coins = coins + $1, leaves = leaves + $2, lifetime_leaves = lifetime_leaves + $2,
+             updated_at = now()
+         WHERE id = $3
+         RETURNING lifetime_leaves",
+    )
+    .bind(coins_gained)
+    .bind(leaves_gained)
+    .bind(auth.player_id)
+    .fetch_one(&mut *tx)
+    .await?;
+
+    let new_level = state.config.company_level_for(new_lifetime as u64) as i32;
+    let level_up = new_level > player_before.company_level;
+    if level_up {
+        sqlx::query("UPDATE players SET company_level = $1 WHERE id = $2")
+            .bind(new_level)
+            .bind(auth.player_id)
+            .execute(&mut *tx)
+            .await?;
+    }
 
     tx.commit().await?;
 
     let player = fetch_player(&state.pool, auth.player_id).await?;
-    tracing::info!(player_id = %auth.player_id, item = %crop.id, amount = req.amount, coins_gained, "продано сировину");
+    tracing::info!(
+        player_id = %auth.player_id, item = %req.item_id, amount = req.amount,
+        coins_gained, leaves_gained, level_up, "продано товар"
+    );
 
     Ok(Json(json!({
         "player": player,
-        "item_id": crop.id,
+        "item_id": req.item_id,
         "amount_sold": req.amount,
         "coins_gained": coins_gained,
+        "leaves_gained": leaves_gained,
+        "level_up": level_up,
+        "company_level": new_level.max(player_before.company_level),
     })))
 }
 

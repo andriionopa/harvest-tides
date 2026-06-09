@@ -1,5 +1,6 @@
 mod auth;
 mod config;
+mod craft;
 mod error;
 mod farm;
 mod machines;
@@ -51,6 +52,9 @@ async fn main() -> anyhow::Result<()> {
         .route("/v1/machines", get(machines::get_machines))
         .route("/v1/machines/build", post(machines::build_machine))
         .route("/v1/machines/upgrade", post(machines::upgrade_machine))
+        .route("/v1/craft", get(craft::get_jobs))
+        .route("/v1/craft/start", post(craft::start_craft))
+        .route("/v1/craft/collect", post(craft::collect_craft))
         .with_state(app_state);
 
     let addr = std::env::var("BIND_ADDR").unwrap_or_else(|_| "0.0.0.0:3000".to_string());

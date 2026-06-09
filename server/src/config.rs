@@ -140,6 +140,20 @@ impl GameConfig {
         self.machines.machines.iter().find(|m| m.id == id)
     }
 
+    pub fn product(&self, id: &str) -> Option<&Product> {
+        self.products.products.iter().find(|p| p.id == id)
+    }
+
+    pub fn company_level_for(&self, lifetime_leaves: u64) -> u32 {
+        self.progression
+            .company_levels
+            .iter()
+            .filter(|l| l.lifetime_leaves_required <= lifetime_leaves)
+            .map(|l| l.level)
+            .max()
+            .unwrap_or(1)
+    }
+
     pub fn plot_cost(&self, index: u32) -> Option<u64> {
         self.progression.plots.iter().find(|p| p.index == index).map(|p| p.cost_coins)
     }
