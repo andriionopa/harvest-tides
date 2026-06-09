@@ -25,7 +25,7 @@ pub async fn lock_player(
     player_id: Uuid,
 ) -> Result<Player, ApiError> {
     let player = sqlx::query_as::<_, Player>(
-        "SELECT id, coins, leaves, lifetime_leaves, parts, plots_owned, company_level, brand_name
+        "SELECT id, coins, leaves, lifetime_leaves, parts, plots_owned, company_level, puzzle_level, brand_name
          FROM players WHERE id = $1 FOR UPDATE",
     )
     .bind(player_id)
@@ -107,7 +107,18 @@ pub async fn plant(
             crop.name_uk, crop.unlock_company_level
         )));
     }
-    let seed_cost = crop.seed_cost_coins as i64;
+    let seed_from_inventory = sqlx::query(
+        "UPDATE inventory SET amount = amount - 1
+         WHERE player_id = $1 AND item_id = $2 AND amount >= 1",
+    )
+    .bind(auth.player_id)
+    .bind(format!("seed_{}", crop.id))
+    .execute(&mut *tx)
+    .await?
+    .rows_affected()
+        > 0;
+
+    let seed_cost = if seed_from_inventory { 0 } else { crop.seed_cost_coins as i64 };
     if seed_cost > player.coins {
         return Err(ApiError::BadRequest(format!(
             "не вистачає монет: насіння коштує {}, у вас {}",
@@ -146,6 +157,7 @@ pub async fn plant(
         "crop_id": crop.id,
         "ready_at": ready_at,
         "grow_time_sec": crop.grow_time_sec,
+        "seed_from_inventory": seed_from_inventory,
     })))
 }
 

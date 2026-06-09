@@ -5,6 +5,7 @@ mod error;
 mod farm;
 mod machines;
 mod player;
+mod puzzles;
 mod state;
 
 use std::sync::Arc;
@@ -55,6 +56,8 @@ async fn main() -> anyhow::Result<()> {
         .route("/v1/craft", get(craft::get_jobs))
         .route("/v1/craft/start", post(craft::start_craft))
         .route("/v1/craft/collect", post(craft::collect_craft))
+        .route("/v1/puzzles", get(puzzles::get_progress))
+        .route("/v1/puzzles/complete", post(puzzles::complete))
         .with_state(app_state);
 
     let addr = std::env::var("BIND_ADDR").unwrap_or_else(|_| "0.0.0.0:3000".to_string());

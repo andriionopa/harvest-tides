@@ -16,12 +16,13 @@ pub struct Player {
     pub parts: i32,
     pub plots_owned: i32,
     pub company_level: i32,
+    pub puzzle_level: i32,
     pub brand_name: Option<String>,
 }
 
 pub async fn fetch_player(pool: &sqlx::PgPool, player_id: Uuid) -> Result<Player, ApiError> {
     let player = sqlx::query_as::<_, Player>(
-        "SELECT id, coins, leaves, lifetime_leaves, parts, plots_owned, company_level, brand_name
+        "SELECT id, coins, leaves, lifetime_leaves, parts, plots_owned, company_level, puzzle_level, brand_name
          FROM players WHERE id = $1",
     )
     .bind(player_id)

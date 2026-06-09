@@ -144,6 +144,20 @@ impl GameConfig {
         self.products.products.iter().find(|p| p.id == id)
     }
 
+    pub fn puzzle_coins(&self, level: u32, stars: u8) -> Option<i64> {
+        let formula = &self.puzzles.reward_formula;
+        let mult = formula.star_multipliers.get(&stars.to_string())?;
+        Some(((formula.base_coins + formula.coins_per_level * level as u64) as f64 * mult).floor()
+            as i64)
+    }
+
+    pub fn drop_table_for(&self, level: u32) -> Option<&DropTable> {
+        self.puzzles
+            .drop_tables
+            .iter()
+            .find(|t| t.level_range.0 <= level && level <= t.level_range.1)
+    }
+
     pub fn company_level_for(&self, lifetime_leaves: u64) -> u32 {
         self.progression
             .company_levels
