@@ -7,3 +7,4 @@ pub mod machines;
 pub mod player;
 pub mod puzzles;
 pub mod state;
+pub mod trends;

@@ -242,31 +242,36 @@ pub async fn sell(
         return Err(ApiError::BadRequest("кількість має бути більшою за 0".into()));
     }
 
-    let (display_name, unit_coins, unit_leaves) = if let Some(crop) = state.config.crop(&req.item_id)
-    {
-        (crop.name_uk.clone(), crop.raw_sell_price_coins as i64, 0i64)
-    } else {
-        let (product_id, premium) = match req.item_id.strip_prefix("premium:") {
-            Some(id) => (id, true),
-            None => (req.item_id.as_str(), false),
-        };
-        let product = state
-            .config
-            .product(product_id)
-            .ok_or_else(|| ApiError::BadRequest(format!("невідомий товар '{}'", req.item_id)))?;
-        let unit_coins = if premium {
-            (product.sell_price_coins as f64 * state.config.products.premium_price_multiplier)
-                .floor() as i64
+    let (display_name, unit_coins, unit_leaves, trend_bonus) =
+        if let Some(crop) = state.config.crop(&req.item_id) {
+            (crop.name_uk.clone(), crop.raw_sell_price_coins as i64, 0i64, false)
         } else {
-            product.sell_price_coins as i64
+            let (product_id, premium) = match req.item_id.strip_prefix("premium:") {
+                Some(id) => (id, true),
+                None => (req.item_id.as_str(), false),
+            };
+            let product = state
+                .config
+                .product(product_id)
+                .ok_or_else(|| ApiError::BadRequest(format!("невідомий товар '{}'", req.item_id)))?;
+            let mut unit_coins = if premium {
+                (product.sell_price_coins as f64 * state.config.products.premium_price_multiplier)
+                    .floor() as i64
+            } else {
+                product.sell_price_coins as i64
+            };
+            let (active_trend, _, _) = state.config.active_trend(Utc::now());
+            let trend_bonus = active_trend.product_id == product.id;
+            if trend_bonus {
+                unit_coins = (unit_coins as f64 * state.config.trends.multiplier).floor() as i64;
+            }
+            let name = if premium {
+                format!("{} (преміум)", product.name_uk)
+            } else {
+                product.name_uk.clone()
+            };
+            (name, unit_coins, product.reputation_leaves as i64, trend_bonus)
         };
-        let name = if premium {
-            format!("{} (преміум)", product.name_uk)
-        } else {
-            product.name_uk.clone()
-        };
-        (name, unit_coins, product.reputation_leaves as i64)
-    };
 
     let mut tx = state.pool.begin().await?;
     let player_before = lock_player(&mut tx, auth.player_id).await?;
@@ -323,6 +328,7 @@ pub async fn sell(
         "amount_sold": req.amount,
         "coins_gained": coins_gained,
         "leaves_gained": leaves_gained,
+        "trend_bonus": trend_bonus,
         "level_up": level_up,
         "company_level": new_level.max(player_before.company_level),
     })))

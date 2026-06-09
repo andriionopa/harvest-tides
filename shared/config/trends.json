@@ -1,0 +1,11 @@
+{
+  "rotation_days": 7,
+  "multiplier": 3.0,
+  "trends": [
+    { "id": "strawberry_jam_week", "name_uk": "Тиждень полуничного джему", "product_id": "strawberry_jam" },
+    { "id": "sauce_boom",          "name_uk": "Соусний бум",               "product_id": "tomato_sauce" },
+    { "id": "juice_fever",         "name_uk": "Сокова лихоманка",          "product_id": "apple_juice" },
+    { "id": "concentrate_hype",    "name_uk": "Концентрат у тренді",       "product_id": "orange_concentrate" },
+    { "id": "grape_week",          "name_uk": "Виноградний тиждень",       "product_id": "grape_juice_premium" }
+  ]
+}

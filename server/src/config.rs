@@ -116,12 +116,27 @@ pub struct PuzzlesFile {
 }
 
 #[derive(Debug, Serialize, Deserialize)]
+pub struct Trend {
+    pub id: String,
+    pub name_uk: String,
+    pub product_id: String,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+pub struct TrendsFile {
+    pub rotation_days: u32,
+    pub multiplier: f64,
+    pub trends: Vec<Trend>,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
 pub struct GameConfig {
     pub crops: CropsFile,
     pub products: ProductsFile,
     pub machines: MachinesFile,
     pub progression: ProgressionFile,
     pub puzzles: PuzzlesFile,
+    pub trends: TrendsFile,
 }
 
 fn load_file<T: for<'de> Deserialize<'de>>(dir: &Path, name: &str) -> Result<T> {
@@ -158,6 +173,22 @@ impl GameConfig {
             .find(|t| t.level_range.0 <= level && level <= t.level_range.1)
     }
 
+    /// Активний тренд детермінований від календарного часу: усі сервери
+    /// та клієнти бачать той самий тренд без жодного стану в БД.
+    pub fn active_trend(
+        &self,
+        now: chrono::DateTime<chrono::Utc>,
+    ) -> (&Trend, chrono::DateTime<chrono::Utc>, chrono::DateTime<chrono::Utc>) {
+        let rotation_sec = self.trends.rotation_days as i64 * 86400;
+        let period = now.timestamp().div_euclid(rotation_sec);
+        let idx = period.rem_euclid(self.trends.trends.len() as i64) as usize;
+        let start = chrono::DateTime::from_timestamp(period * rotation_sec, 0)
+            .expect("валідний timestamp");
+        let end = chrono::DateTime::from_timestamp((period + 1) * rotation_sec, 0)
+            .expect("валідний timestamp");
+        (&self.trends.trends[idx], start, end)
+    }
+
     pub fn company_level_for(&self, lifetime_leaves: u64) -> u32 {
         self.progression
             .company_levels
@@ -180,6 +211,7 @@ impl GameConfig {
             machines: load_file(dir, "machines.json")?,
             progression: load_file(dir, "progression.json")?,
             puzzles: load_file(dir, "puzzles.json")?,
+            trends: load_file(dir, "trends.json")?,
         };
         config.validate()?;
         Ok(config)
@@ -250,6 +282,21 @@ impl GameConfig {
 
         if self.products.premium_price_multiplier <= 1.0 {
             bail!("premium_price_multiplier має бути > 1.0");
+        }
+
+        if self.trends.rotation_days == 0 {
+            bail!("rotation_days має бути >= 1");
+        }
+        if self.trends.multiplier <= 1.0 {
+            bail!("множник тренду має бути > 1.0");
+        }
+        if self.trends.trends.is_empty() {
+            bail!("список трендів порожній");
+        }
+        for trend in &self.trends.trends {
+            if self.product(&trend.product_id).is_none() {
+                bail!("тренд '{}' посилається на неіснуючий продукт '{}'", trend.id, trend.product_id);
+            }
         }
 
         let leaves_reachable_at_level_1 = self.products.products.iter().any(|p| {
