@@ -1,0 +1,230 @@
+use std::collections::HashMap;
+use std::path::Path;
+
+use anyhow::{bail, Context, Result};
+use serde::{Deserialize, Serialize};
+
+#[derive(Debug, Serialize, Deserialize)]
+pub struct Crop {
+    pub id: String,
+    pub name_uk: String,
+    pub unlock_company_level: u32,
+    pub seed_cost_coins: u64,
+    pub grow_time_sec: u64,
+    #[serde(rename = "yield")]
+    pub yield_amount: u32,
+    pub raw_sell_price_coins: u64,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+pub struct CropsFile {
+    pub crops: Vec<Crop>,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+pub struct Product {
+    pub id: String,
+    pub name_uk: String,
+    pub machine_id: String,
+    pub unlock_company_level: u32,
+    pub inputs: HashMap<String, u32>,
+    pub craft_time_sec: u64,
+    pub sell_price_coins: u64,
+    pub reputation_leaves: u64,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+pub struct ProductsFile {
+    pub premium_price_multiplier: f64,
+    pub products: Vec<Product>,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+pub struct MachineLevel {
+    pub level: u32,
+    pub upgrade_cost_leaves: u64,
+    pub craft_time_multiplier: f64,
+    pub premium_chance: f64,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+pub struct Machine {
+    pub id: String,
+    pub name_uk: String,
+    pub unlock_company_level: u32,
+    pub build_cost_coins: u64,
+    pub build_cost_parts: u32,
+    pub levels: Vec<MachineLevel>,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+pub struct MachinesFile {
+    pub machines: Vec<Machine>,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+pub struct CompanyLevel {
+    pub level: u32,
+    pub lifetime_leaves_required: u64,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+pub struct Plot {
+    pub index: u32,
+    pub cost_coins: u64,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+pub struct StartingState {
+    pub coins: u64,
+    pub leaves: u64,
+    pub parts: u32,
+    pub plots_owned: u32,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+pub struct ProgressionFile {
+    pub company_levels: Vec<CompanyLevel>,
+    pub plots: Vec<Plot>,
+    pub starting_state: StartingState,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+pub struct RewardFormula {
+    pub base_coins: u64,
+    pub coins_per_level: u64,
+    pub star_multipliers: HashMap<String, f64>,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+pub struct Drop {
+    pub item: String,
+    pub chance: f64,
+    pub amount: u32,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+pub struct DropTable {
+    pub level_range: (u32, u32),
+    pub drops: Vec<Drop>,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+pub struct PuzzlesFile {
+    pub reward_formula: RewardFormula,
+    pub drop_tables: Vec<DropTable>,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+pub struct GameConfig {
+    pub crops: CropsFile,
+    pub products: ProductsFile,
+    pub machines: MachinesFile,
+    pub progression: ProgressionFile,
+    pub puzzles: PuzzlesFile,
+}
+
+fn load_file<T: for<'de> Deserialize<'de>>(dir: &Path, name: &str) -> Result<T> {
+    let path = dir.join(name);
+    let raw = std::fs::read_to_string(&path)
+        .with_context(|| format!("не вдалося прочитати {}", path.display()))?;
+    serde_json::from_str(&raw).with_context(|| format!("помилка парсингу {}", path.display()))
+}
+
+impl GameConfig {
+    pub fn load(dir: impl AsRef<Path>) -> Result<Self> {
+        let dir = dir.as_ref();
+        let config = Self {
+            crops: load_file(dir, "crops.json")?,
+            products: load_file(dir, "products.json")?,
+            machines: load_file(dir, "machines.json")?,
+            progression: load_file(dir, "progression.json")?,
+            puzzles: load_file(dir, "puzzles.json")?,
+        };
+        config.validate()?;
+        Ok(config)
+    }
+
+    fn validate(&self) -> Result<()> {
+        let crop_ids: Vec<&str> = self.crops.crops.iter().map(|c| c.id.as_str()).collect();
+        let machine_ids: Vec<&str> = self.machines.machines.iter().map(|m| m.id.as_str()).collect();
+
+        for product in &self.products.products {
+            if !machine_ids.contains(&product.machine_id.as_str()) {
+                bail!("продукт '{}' посилається на неіснуючу машину '{}'", product.id, product.machine_id);
+            }
+            if product.inputs.is_empty() {
+                bail!("продукт '{}' не має інгредієнтів", product.id);
+            }
+            for input_id in product.inputs.keys() {
+                if !crop_ids.contains(&input_id.as_str()) {
+                    bail!("продукт '{}' посилається на неіснуючу культуру '{}'", product.id, input_id);
+                }
+            }
+        }
+
+        for machine in &self.machines.machines {
+            if machine.levels.is_empty() {
+                bail!("машина '{}' не має рівнів", machine.id);
+            }
+            for (i, level) in machine.levels.iter().enumerate() {
+                if level.level != (i + 1) as u32 {
+                    bail!("машина '{}': рівні мають іти підряд з 1, знайдено {}", machine.id, level.level);
+                }
+                if !(0.0..=1.0).contains(&level.premium_chance) {
+                    bail!("машина '{}' рівень {}: premium_chance поза [0,1]", machine.id, level.level);
+                }
+                if level.craft_time_multiplier <= 0.0 || level.craft_time_multiplier > 1.0 {
+                    bail!("машина '{}' рівень {}: craft_time_multiplier поза (0,1]", machine.id, level.level);
+                }
+            }
+        }
+
+        let mut prev_leaves = None;
+        for cl in &self.progression.company_levels {
+            if let Some(prev) = prev_leaves {
+                if cl.lifetime_leaves_required <= prev {
+                    bail!("рівень компанії {}: поріг листя має зростати", cl.level);
+                }
+            }
+            prev_leaves = Some(cl.lifetime_leaves_required);
+        }
+
+        for table in &self.puzzles.drop_tables {
+            if table.level_range.0 > table.level_range.1 {
+                bail!("таблиця дропу: некоректний діапазон рівнів {:?}", table.level_range);
+            }
+            for drop in &table.drops {
+                if !(0.0..=1.0).contains(&drop.chance) {
+                    bail!("дроп '{}': шанс поза [0,1]", drop.item);
+                }
+                if let Some(crop_id) = drop.item.strip_prefix("seed_") {
+                    if !crop_ids.contains(&crop_id) {
+                        bail!("дроп '{}' посилається на неіснуючу культуру '{}'", drop.item, crop_id);
+                    }
+                } else if drop.item != "parts" {
+                    bail!("невідомий тип дропу '{}'", drop.item);
+                }
+            }
+        }
+
+        if self.products.premium_price_multiplier <= 1.0 {
+            bail!("premium_price_multiplier має бути > 1.0");
+        }
+
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn real_config_loads_and_validates() {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../shared/config");
+        let config = GameConfig::load(dir).expect("конфіг має завантажуватись без помилок");
+        assert!(!config.crops.crops.is_empty());
+        assert!(!config.products.products.is_empty());
+    }
+}
