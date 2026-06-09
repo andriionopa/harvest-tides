@@ -1,9 +1,15 @@
+mod auth;
 mod config;
+mod error;
+mod player;
+mod state;
 
 use std::sync::Arc;
 
-use axum::{extract::State, routing::get, Json, Router};
+use axum::{extract::State, routing::get, routing::post, Json, Router};
 use config::GameConfig;
+use sqlx::postgres::PgPoolOptions;
+use state::AppState;
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
@@ -19,10 +25,23 @@ async fn main() -> anyhow::Result<()> {
         "конфіг завантажено і провалідовано"
     );
 
+    let database_url = std::env::var("DATABASE_URL")
+        .unwrap_or_else(|_| "postgres://farm:farm@localhost:5432/farm_dev".to_string());
+    let pool = PgPoolOptions::new()
+        .max_connections(10)
+        .connect(&database_url)
+        .await?;
+    sqlx::migrate!("./migrations").run(&pool).await?;
+    tracing::info!("БД підключена, міграції застосовані");
+
+    let app_state = AppState { config, pool };
+
     let app = Router::new()
         .route("/health", get(|| async { "ok" }))
         .route("/v1/config", get(get_config))
-        .with_state(config);
+        .route("/v1/auth/guest", post(auth::guest_login))
+        .route("/v1/player/me", get(player::get_me))
+        .with_state(app_state);
 
     let addr = std::env::var("BIND_ADDR").unwrap_or_else(|_| "0.0.0.0:3000".to_string());
     let listener = tokio::net::TcpListener::bind(&addr).await?;
@@ -31,6 +50,6 @@ async fn main() -> anyhow::Result<()> {
     Ok(())
 }
 
-async fn get_config(State(config): State<Arc<GameConfig>>) -> Json<serde_json::Value> {
-    Json(serde_json::to_value(&*config).expect("конфіг завжди серіалізується"))
+async fn get_config(State(state): State<AppState>) -> Json<serde_json::Value> {
+    Json(serde_json::to_value(&*state.config).expect("конфіг завжди серіалізується"))
 }
