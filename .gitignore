@@ -1,6 +1,9 @@
 # OS
 .DS_Store
 
+# Документація — тільки локально, не в git
+*.md
+
 # Rust (server/)
 server/target/
 **/*.rs.bk
