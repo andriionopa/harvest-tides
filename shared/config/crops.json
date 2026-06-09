@@ -1,0 +1,49 @@
+{
+  "crops": [
+    {
+      "id": "tomato",
+      "name_uk": "Томат",
+      "unlock_company_level": 1,
+      "seed_cost_coins": 10,
+      "grow_time_sec": 60,
+      "yield": 3,
+      "raw_sell_price_coins": 6
+    },
+    {
+      "id": "apple",
+      "name_uk": "Яблуко",
+      "unlock_company_level": 2,
+      "seed_cost_coins": 25,
+      "grow_time_sec": 150,
+      "yield": 4,
+      "raw_sell_price_coins": 12
+    },
+    {
+      "id": "strawberry",
+      "name_uk": "Полуниця",
+      "unlock_company_level": 4,
+      "seed_cost_coins": 60,
+      "grow_time_sec": 300,
+      "yield": 5,
+      "raw_sell_price_coins": 22
+    },
+    {
+      "id": "orange",
+      "name_uk": "Апельсин",
+      "unlock_company_level": 6,
+      "seed_cost_coins": 140,
+      "grow_time_sec": 600,
+      "yield": 6,
+      "raw_sell_price_coins": 42
+    },
+    {
+      "id": "grape",
+      "name_uk": "Виноград",
+      "unlock_company_level": 8,
+      "seed_cost_coins": 320,
+      "grow_time_sec": 1200,
+      "yield": 8,
+      "raw_sell_price_coins": 70
+    }
+  ]
+}

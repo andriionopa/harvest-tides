@@ -1,0 +1,19 @@
+# OS
+.DS_Store
+
+# Rust (server/)
+server/target/
+**/*.rs.bk
+
+# Secrets / local env
+.env
+.env.local
+
+# Unity (client/) — додамо повний список, коли створимо Unity-проєкт
+client/[Ll]ibrary/
+client/[Tt]emp/
+client/[Oo]bj/
+client/[Bb]uild/
+client/[Bb]uilds/
+client/[Ll]ogs/
+client/[Uu]serSettings/

@@ -1,0 +1,56 @@
+{
+  "machines": [
+    {
+      "id": "sauce_maker",
+      "name_uk": "Соусниця",
+      "unlock_company_level": 2,
+      "build_cost_coins": 200,
+      "build_cost_parts": 5,
+      "levels": [
+        { "level": 1, "upgrade_cost_leaves": 0,   "craft_time_multiplier": 1.0,  "premium_chance": 0.0 },
+        { "level": 2, "upgrade_cost_leaves": 70,  "craft_time_multiplier": 0.8,  "premium_chance": 0.05 },
+        { "level": 3, "upgrade_cost_leaves": 180, "craft_time_multiplier": 0.64, "premium_chance": 0.10 },
+        { "level": 4, "upgrade_cost_leaves": 400, "craft_time_multiplier": 0.51, "premium_chance": 0.15 }
+      ]
+    },
+    {
+      "id": "juicer",
+      "name_uk": "Соковижималка",
+      "unlock_company_level": 3,
+      "build_cost_coins": 400,
+      "build_cost_parts": 8,
+      "levels": [
+        { "level": 1, "upgrade_cost_leaves": 0,   "craft_time_multiplier": 1.0,  "premium_chance": 0.0 },
+        { "level": 2, "upgrade_cost_leaves": 90,  "craft_time_multiplier": 0.8,  "premium_chance": 0.05 },
+        { "level": 3, "upgrade_cost_leaves": 220, "craft_time_multiplier": 0.64, "premium_chance": 0.10 },
+        { "level": 4, "upgrade_cost_leaves": 500, "craft_time_multiplier": 0.51, "premium_chance": 0.15 }
+      ]
+    },
+    {
+      "id": "jam_maker",
+      "name_uk": "Джемоварка",
+      "unlock_company_level": 5,
+      "build_cost_coins": 1200,
+      "build_cost_parts": 15,
+      "levels": [
+        { "level": 1, "upgrade_cost_leaves": 0,   "craft_time_multiplier": 1.0,  "premium_chance": 0.0 },
+        { "level": 2, "upgrade_cost_leaves": 150, "craft_time_multiplier": 0.8,  "premium_chance": 0.05 },
+        { "level": 3, "upgrade_cost_leaves": 380, "craft_time_multiplier": 0.64, "premium_chance": 0.10 },
+        { "level": 4, "upgrade_cost_leaves": 850, "craft_time_multiplier": 0.51, "premium_chance": 0.15 }
+      ]
+    },
+    {
+      "id": "concentrator",
+      "name_uk": "Концентратор",
+      "unlock_company_level": 7,
+      "build_cost_coins": 3500,
+      "build_cost_parts": 30,
+      "levels": [
+        { "level": 1, "upgrade_cost_leaves": 0,    "craft_time_multiplier": 1.0,  "premium_chance": 0.0 },
+        { "level": 2, "upgrade_cost_leaves": 300,  "craft_time_multiplier": 0.8,  "premium_chance": 0.05 },
+        { "level": 3, "upgrade_cost_leaves": 750,  "craft_time_multiplier": 0.64, "premium_chance": 0.10 },
+        { "level": 4, "upgrade_cost_leaves": 1700, "craft_time_multiplier": 0.51, "premium_chance": 0.15 }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,55 @@
+{
+  "premium_price_multiplier": 1.5,
+  "products": [
+    {
+      "id": "tomato_sauce",
+      "name_uk": "Томатний соус",
+      "machine_id": "sauce_maker",
+      "unlock_company_level": 2,
+      "inputs": { "tomato": 3 },
+      "craft_time_sec": 120,
+      "sell_price_coins": 40,
+      "reputation_leaves": 2
+    },
+    {
+      "id": "apple_juice",
+      "name_uk": "Яблучний сік",
+      "machine_id": "juicer",
+      "unlock_company_level": 3,
+      "inputs": { "apple": 2 },
+      "craft_time_sec": 180,
+      "sell_price_coins": 55,
+      "reputation_leaves": 3
+    },
+    {
+      "id": "strawberry_jam",
+      "name_uk": "Полуничний джем",
+      "machine_id": "jam_maker",
+      "unlock_company_level": 5,
+      "inputs": { "strawberry": 4 },
+      "craft_time_sec": 300,
+      "sell_price_coins": 200,
+      "reputation_leaves": 8
+    },
+    {
+      "id": "orange_concentrate",
+      "name_uk": "Апельсиновий концентрат",
+      "machine_id": "concentrator",
+      "unlock_company_level": 7,
+      "inputs": { "orange": 5 },
+      "craft_time_sec": 600,
+      "sell_price_coins": 480,
+      "reputation_leaves": 18
+    },
+    {
+      "id": "grape_juice_premium",
+      "name_uk": "Виноградний сік",
+      "machine_id": "juicer",
+      "unlock_company_level": 8,
+      "inputs": { "grape": 3 },
+      "craft_time_sec": 480,
+      "sell_price_coins": 500,
+      "reputation_leaves": 16
+    }
+  ]
+}

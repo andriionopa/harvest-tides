@@ -1,0 +1,30 @@
+{
+  "company_levels": [
+    { "level": 1,  "lifetime_leaves_required": 0 },
+    { "level": 2,  "lifetime_leaves_required": 10 },
+    { "level": 3,  "lifetime_leaves_required": 30 },
+    { "level": 4,  "lifetime_leaves_required": 80 },
+    { "level": 5,  "lifetime_leaves_required": 180 },
+    { "level": 6,  "lifetime_leaves_required": 400 },
+    { "level": 7,  "lifetime_leaves_required": 800 },
+    { "level": 8,  "lifetime_leaves_required": 1500 },
+    { "level": 9,  "lifetime_leaves_required": 2800 },
+    { "level": 10, "lifetime_leaves_required": 5000 }
+  ],
+  "plots": [
+    { "index": 1, "cost_coins": 0 },
+    { "index": 2, "cost_coins": 50 },
+    { "index": 3, "cost_coins": 150 },
+    { "index": 4, "cost_coins": 400 },
+    { "index": 5, "cost_coins": 1000 },
+    { "index": 6, "cost_coins": 2500 },
+    { "index": 7, "cost_coins": 6000 },
+    { "index": 8, "cost_coins": 15000 }
+  ],
+  "starting_state": {
+    "coins": 50,
+    "leaves": 0,
+    "parts": 0,
+    "plots_owned": 1
+  }
+}
