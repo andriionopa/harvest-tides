@@ -9,6 +9,7 @@ pub fn app(state: AppState) -> Router {
     Router::new()
         .route("/health", get(|| async { "ok" }))
         .route("/v1/config", get(get_config))
+        .route("/v1/config/version", get(get_config_version))
         .route("/v1/auth/guest", post(auth::guest_login))
         .route("/v1/player/me", get(player::get_me))
         .route("/v1/player/brand", patch(player::set_brand))
@@ -35,5 +36,12 @@ pub fn app(state: AppState) -> Router {
 }
 
 async fn get_config(State(state): State<AppState>) -> Json<serde_json::Value> {
-    Json(serde_json::to_value(&*state.config).expect("конфіг завжди серіалізується"))
+    Json(serde_json::json!({
+        "version": state.config_version,
+        "config": serde_json::to_value(&*state.config).expect("конфіг завжди серіалізується"),
+    }))
+}
+
+async fn get_config_version(State(state): State<AppState>) -> Json<serde_json::Value> {
+    Json(serde_json::json!({ "version": state.config_version }))
 }

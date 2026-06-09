@@ -35,7 +35,7 @@ async fn test_state() -> Option<AppState> {
         .ok()?;
     sqlx::migrate!("./migrations").run(&pool).await.expect("міграції мають застосуватись");
 
-    Some(AppState { config: Arc::new(config), pool })
+    Some(AppState::new(Arc::new(config), pool))
 }
 
 async fn call(
