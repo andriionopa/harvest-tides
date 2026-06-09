@@ -1,0 +1,9 @@
+{
+  "cycle_days": 3,
+  "reward_tiers": [
+    { "min_points": 100,  "leaves": 10,  "coins": 200 },
+    { "min_points": 500,  "leaves": 35,  "coins": 800 },
+    { "min_points": 2000, "leaves": 120, "coins": 3000 },
+    { "min_points": 8000, "leaves": 400, "coins": 12000 }
+  ]
+}

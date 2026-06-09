@@ -2,6 +2,7 @@ pub mod auth;
 pub mod config;
 pub mod craft;
 pub mod error;
+pub mod fairs;
 pub mod farm;
 pub mod machines;
 pub mod player;

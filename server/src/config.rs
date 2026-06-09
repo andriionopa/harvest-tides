@@ -143,6 +143,19 @@ pub struct RegionsFile {
 }
 
 #[derive(Debug, Serialize, Deserialize)]
+pub struct RewardTier {
+    pub min_points: u64,
+    pub leaves: u64,
+    pub coins: u64,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+pub struct FairsFile {
+    pub cycle_days: u32,
+    pub reward_tiers: Vec<RewardTier>,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
 pub struct GameConfig {
     pub crops: CropsFile,
     pub products: ProductsFile,
@@ -151,6 +164,7 @@ pub struct GameConfig {
     pub puzzles: PuzzlesFile,
     pub trends: TrendsFile,
     pub regions: RegionsFile,
+    pub fairs: FairsFile,
 }
 
 fn load_file<T: for<'de> Deserialize<'de>>(dir: &Path, name: &str) -> Result<T> {
@@ -185,6 +199,24 @@ impl GameConfig {
             .drop_tables
             .iter()
             .find(|t| t.level_range.0 <= level && level <= t.level_range.1)
+    }
+
+    /// Період ярмарку детермінований від календарного часу, як і тренди.
+    pub fn fair_period(
+        &self,
+        now: chrono::DateTime<chrono::Utc>,
+    ) -> (i64, chrono::DateTime<chrono::Utc>, chrono::DateTime<chrono::Utc>) {
+        let cycle_sec = self.fairs.cycle_days as i64 * 86400;
+        let period = now.timestamp().div_euclid(cycle_sec);
+        let start = chrono::DateTime::from_timestamp(period * cycle_sec, 0)
+            .expect("валідний timestamp");
+        let end = chrono::DateTime::from_timestamp((period + 1) * cycle_sec, 0)
+            .expect("валідний timestamp");
+        (period, start, end)
+    }
+
+    pub fn fair_tier_for(&self, points: u64) -> Option<&RewardTier> {
+        self.fairs.reward_tiers.iter().filter(|t| t.min_points <= points).last()
     }
 
     pub fn region(&self, id: &str) -> Option<&Region> {
@@ -235,6 +267,7 @@ impl GameConfig {
             puzzles: load_file(dir, "puzzles.json")?,
             trends: load_file(dir, "trends.json")?,
             regions: load_file(dir, "regions.json")?,
+            fairs: load_file(dir, "fairs.json")?,
         };
         config.validate()?;
         Ok(config)
@@ -305,6 +338,22 @@ impl GameConfig {
 
         if self.products.premium_price_multiplier <= 1.0 {
             bail!("premium_price_multiplier має бути > 1.0");
+        }
+
+        if self.fairs.cycle_days == 0 {
+            bail!("fairs.cycle_days має бути >= 1");
+        }
+        if self.fairs.reward_tiers.is_empty() {
+            bail!("потрібен хоча б один tier нагород ярмарку");
+        }
+        let mut prev_points = None;
+        for tier in &self.fairs.reward_tiers {
+            if let Some(prev) = prev_points {
+                if tier.min_points <= prev {
+                    bail!("min_points у tier-ах ярмарку мають зростати");
+                }
+            }
+            prev_points = Some(tier.min_points);
         }
 
         if !self.regions.regions.iter().any(|r| r.unlock_cost_leaves == 0) {

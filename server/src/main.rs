@@ -3,7 +3,7 @@ use std::sync::Arc;
 use axum::{extract::State, routing::get, routing::patch, routing::post, Json, Router};
 use farm_server::config::GameConfig;
 use farm_server::state::AppState;
-use farm_server::{auth, craft, farm, machines, player, puzzles, regions, trends};
+use farm_server::{auth, craft, fairs, farm, machines, player, puzzles, regions, trends};
 use sqlx::postgres::PgPoolOptions;
 
 #[tokio::main]
@@ -53,6 +53,9 @@ async fn main() -> anyhow::Result<()> {
         .route("/v1/trends", get(trends::get_trends))
         .route("/v1/regions", get(regions::get_regions))
         .route("/v1/regions/unlock", post(regions::unlock_region))
+        .route("/v1/fair", get(fairs::get_fair))
+        .route("/v1/fair/contribute", post(fairs::contribute))
+        .route("/v1/fair/claim", post(fairs::claim))
         .with_state(app_state);
 
     let addr = std::env::var("BIND_ADDR").unwrap_or_else(|_| "0.0.0.0:3000".to_string());
