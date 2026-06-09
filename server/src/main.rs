@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use axum::{extract::State, routing::get, routing::post, Json, Router};
+use axum::{extract::State, routing::get, routing::patch, routing::post, Json, Router};
 use farm_server::config::GameConfig;
 use farm_server::state::AppState;
 use farm_server::{auth, craft, farm, machines, player, puzzles};
@@ -36,6 +36,7 @@ async fn main() -> anyhow::Result<()> {
         .route("/v1/config", get(get_config))
         .route("/v1/auth/guest", post(auth::guest_login))
         .route("/v1/player/me", get(player::get_me))
+        .route("/v1/player/brand", patch(player::set_brand))
         .route("/v1/farm", get(farm::get_farm))
         .route("/v1/farm/plots/buy", post(farm::buy_plot))
         .route("/v1/farm/plant", post(farm::plant))

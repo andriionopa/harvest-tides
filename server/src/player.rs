@@ -1,6 +1,6 @@
 use axum::extract::State;
 use axum::Json;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::auth::AuthPlayer;
@@ -36,5 +36,37 @@ pub async fn get_me(
     State(state): State<AppState>,
 ) -> Result<Json<Player>, ApiError> {
     let player = fetch_player(&state.pool, auth.player_id).await?;
+    Ok(Json(player))
+}
+
+#[derive(Debug, Deserialize)]
+pub struct SetBrandRequest {
+    pub brand_name: String,
+}
+
+pub async fn set_brand(
+    auth: AuthPlayer,
+    State(state): State<AppState>,
+    Json(req): Json<SetBrandRequest>,
+) -> Result<Json<Player>, ApiError> {
+    let name = req.brand_name.trim();
+    let len = name.chars().count();
+    if !(3..=24).contains(&len) {
+        return Err(ApiError::BadRequest("назва бренду має бути від 3 до 24 символів".into()));
+    }
+    if !name.chars().all(|c| c.is_alphanumeric() || c == ' ' || c == '-' || c == '\'') {
+        return Err(ApiError::BadRequest(
+            "дозволені лише літери, цифри, пробіли, дефіс та апостроф".into(),
+        ));
+    }
+
+    sqlx::query("UPDATE players SET brand_name = $1, updated_at = now() WHERE id = $2")
+        .bind(name)
+        .bind(auth.player_id)
+        .execute(&state.pool)
+        .await?;
+
+    let player = fetch_player(&state.pool, auth.player_id).await?;
+    tracing::info!(player_id = %auth.player_id, brand = name, "встановлено бренд");
     Ok(Json(player))
 }
