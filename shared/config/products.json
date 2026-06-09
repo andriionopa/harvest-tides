@@ -5,7 +5,7 @@
       "id": "tomato_sauce",
       "name_uk": "Томатний соус",
       "machine_id": "sauce_maker",
-      "unlock_company_level": 2,
+      "unlock_company_level": 1,
       "inputs": { "tomato": 3 },
       "craft_time_sec": 120,
       "sell_price_coins": 40,

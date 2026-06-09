@@ -24,7 +24,7 @@
   "starting_state": {
     "coins": 50,
     "leaves": 0,
-    "parts": 0,
+    "parts": 5,
     "plots_owned": 1
   }
 }

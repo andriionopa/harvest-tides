@@ -20,7 +20,7 @@ struct Planting {
     planted_at: DateTime<Utc>,
 }
 
-async fn lock_player(
+pub async fn lock_player(
     tx: &mut Transaction<'_, Postgres>,
     player_id: Uuid,
 ) -> Result<Player, ApiError> {

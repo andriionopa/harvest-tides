@@ -3,7 +3,7 @@
     {
       "id": "sauce_maker",
       "name_uk": "Соусниця",
-      "unlock_company_level": 2,
+      "unlock_company_level": 1,
       "build_cost_coins": 200,
       "build_cost_parts": 5,
       "levels": [

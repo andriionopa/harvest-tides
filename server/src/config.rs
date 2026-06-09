@@ -136,6 +136,10 @@ impl GameConfig {
         self.crops.crops.iter().find(|c| c.id == id)
     }
 
+    pub fn machine(&self, id: &str) -> Option<&Machine> {
+        self.machines.machines.iter().find(|m| m.id == id)
+    }
+
     pub fn plot_cost(&self, index: u32) -> Option<u64> {
         self.progression.plots.iter().find(|p| p.index == index).map(|p| p.cost_coins)
     }
@@ -218,6 +222,21 @@ impl GameConfig {
 
         if self.products.premium_price_multiplier <= 1.0 {
             bail!("premium_price_multiplier має бути > 1.0");
+        }
+
+        let leaves_reachable_at_level_1 = self.products.products.iter().any(|p| {
+            p.unlock_company_level <= 1
+                && self
+                    .machines
+                    .machines
+                    .iter()
+                    .any(|m| m.id == p.machine_id && m.unlock_company_level <= 1)
+        });
+        if !leaves_reachable_at_level_1 {
+            bail!(
+                "замкнене коло прогресії: жоден продукт не доступний на 1 рівні компанії — \
+                 гравець не зможе заробити перше листя"
+            );
         }
 
         Ok(())
