@@ -19,7 +19,11 @@
     { "index": 5, "cost_coins": 1000 },
     { "index": 6, "cost_coins": 2500 },
     { "index": 7, "cost_coins": 6000 },
-    { "index": 8, "cost_coins": 15000 }
+    { "index": 8, "cost_coins": 15000 },
+    { "index": 9, "cost_coins": 40000 },
+    { "index": 10, "cost_coins": 100000 },
+    { "index": 11, "cost_coins": 250000 },
+    { "index": 12, "cost_coins": 600000 }
   ],
   "starting_state": {
     "coins": 50,

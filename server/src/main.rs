@@ -1,19 +1,10 @@
-mod auth;
-mod config;
-mod craft;
-mod error;
-mod farm;
-mod machines;
-mod player;
-mod puzzles;
-mod state;
-
 use std::sync::Arc;
 
 use axum::{extract::State, routing::get, routing::post, Json, Router};
-use config::GameConfig;
+use farm_server::config::GameConfig;
+use farm_server::state::AppState;
+use farm_server::{auth, craft, farm, machines, player, puzzles};
 use sqlx::postgres::PgPoolOptions;
-use state::AppState;
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {

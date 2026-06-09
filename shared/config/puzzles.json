@@ -27,6 +27,14 @@
         { "item": "seed_orange",     "chance": 0.10, "amount": 1 },
         { "item": "parts",           "chance": 0.35, "amount": 2 }
       ]
+    },
+    {
+      "level_range": [51, 100000],
+      "drops": [
+        { "item": "seed_orange", "chance": 0.15, "amount": 1 },
+        { "item": "seed_grape",  "chance": 0.10, "amount": 1 },
+        { "item": "parts",       "chance": 0.40, "amount": 2 }
+      ]
     }
   ]
 }
