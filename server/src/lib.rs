@@ -6,5 +6,6 @@ pub mod farm;
 pub mod machines;
 pub mod player;
 pub mod puzzles;
+pub mod regions;
 pub mod state;
 pub mod trends;

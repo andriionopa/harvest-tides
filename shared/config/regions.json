@@ -1,0 +1,22 @@
+{
+  "regions": [
+    {
+      "id": "home_valley",
+      "name_uk": "Рідна долина",
+      "unlock_cost_leaves": 0,
+      "crops": ["tomato", "apple"]
+    },
+    {
+      "id": "mediterranean",
+      "name_uk": "Середземноморські сади",
+      "unlock_cost_leaves": 200,
+      "crops": ["strawberry", "orange"]
+    },
+    {
+      "id": "tropics",
+      "name_uk": "Тропічні острови",
+      "unlock_cost_leaves": 600,
+      "crops": ["grape"]
+    }
+  ]
+}

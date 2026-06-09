@@ -3,7 +3,7 @@
 //!
 //! Запуск: cargo run --bin simulate
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use farm_server::config::{Crop, GameConfig};
 use rand::rngs::StdRng;
@@ -32,6 +32,7 @@ struct State {
     machines: HashMap<String, u32>,
     plantings: HashMap<u32, (String, i64)>,
     crafts: HashMap<String, (String, i64)>,
+    regions: HashSet<String>,
     milestones: Vec<String>,
 }
 
@@ -55,6 +56,7 @@ impl State {
             machines: HashMap::new(),
             plantings: HashMap::new(),
             crafts: HashMap::new(),
+            regions: HashSet::new(),
             milestones: Vec::new(),
         }
     }
@@ -79,8 +81,12 @@ impl State {
     }
 }
 
-fn crop_unlocked(_cfg: &GameConfig, st: &State, crop: &Crop) -> bool {
-    crop.unlock_company_level <= st.company_level
+fn crop_unlocked(cfg: &GameConfig, st: &State, crop: &Crop) -> bool {
+    if crop.unlock_company_level > st.company_level {
+        return false;
+    }
+    cfg.region_of_crop(&crop.id)
+        .is_none_or(|r| r.unlock_cost_leaves == 0 || st.regions.contains(&r.id))
 }
 
 fn can_afford_seed(st: &State, crop: &Crop) -> bool {
@@ -235,8 +241,35 @@ fn shop(cfg: &GameConfig, st: &mut State) {
         st.milestones.push(format!("{}: збудовано '{}'", fmt_t(st.t), machine.name_uk));
     }
 
-    // 2. Покращення — найдешевше доступне.
-    loop {
+    // 2. Регіони — пріоритетніші за апгрейди: відкривають нові культури.
+    for region in &cfg.regions.regions {
+        if region.unlock_cost_leaves == 0 || st.regions.contains(&region.id) {
+            continue;
+        }
+        if st.leaves >= region.unlock_cost_leaves as i64 {
+            st.leaves -= region.unlock_cost_leaves as i64;
+            st.regions.insert(region.id.clone());
+            st.milestones.push(format!(
+                "{}: відкрито регіон '{}' (-{} листя)",
+                fmt_t(st.t),
+                region.name_uk,
+                region.unlock_cost_leaves
+            ));
+        }
+    }
+
+    // 3. Якщо є актуальний закритий регіон (його культури скоро доступні) —
+    //    відкладаємо листя на нього і не витрачаємось на апгрейди.
+    let saving_for_region = cfg.regions.regions.iter().any(|r| {
+        r.unlock_cost_leaves > 0
+            && !st.regions.contains(&r.id)
+            && r.crops.iter().any(|crop_id| {
+                cfg.crop(crop_id)
+                    .is_some_and(|c| c.unlock_company_level <= st.company_level + 1)
+            })
+    });
+    // 4. Покращення — найдешевше доступне (якщо не збираємо на регіон).
+    while !saving_for_region {
         let cheapest = st
             .machines
             .iter()
@@ -262,7 +295,7 @@ fn shop(cfg: &GameConfig, st: &mut State) {
         }
     }
 
-    // 3. Нова ділянка, якщо лишається буфер на насіння.
+    // 5. Нова ділянка, якщо лишається буфер на насіння.
     while let Some(cost) = cfg.plot_cost(st.plots + 1) {
         if st.coins >= cost as i64 + PLOT_COIN_BUFFER {
             st.coins -= cost as i64;

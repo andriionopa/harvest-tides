@@ -130,6 +130,19 @@ pub struct TrendsFile {
 }
 
 #[derive(Debug, Serialize, Deserialize)]
+pub struct Region {
+    pub id: String,
+    pub name_uk: String,
+    pub unlock_cost_leaves: u64,
+    pub crops: Vec<String>,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+pub struct RegionsFile {
+    pub regions: Vec<Region>,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
 pub struct GameConfig {
     pub crops: CropsFile,
     pub products: ProductsFile,
@@ -137,6 +150,7 @@ pub struct GameConfig {
     pub progression: ProgressionFile,
     pub puzzles: PuzzlesFile,
     pub trends: TrendsFile,
+    pub regions: RegionsFile,
 }
 
 fn load_file<T: for<'de> Deserialize<'de>>(dir: &Path, name: &str) -> Result<T> {
@@ -171,6 +185,14 @@ impl GameConfig {
             .drop_tables
             .iter()
             .find(|t| t.level_range.0 <= level && level <= t.level_range.1)
+    }
+
+    pub fn region(&self, id: &str) -> Option<&Region> {
+        self.regions.regions.iter().find(|r| r.id == id)
+    }
+
+    pub fn region_of_crop(&self, crop_id: &str) -> Option<&Region> {
+        self.regions.regions.iter().find(|r| r.crops.iter().any(|c| c == crop_id))
     }
 
     /// Активний тренд детермінований від календарного часу: усі сервери
@@ -212,6 +234,7 @@ impl GameConfig {
             progression: load_file(dir, "progression.json")?,
             puzzles: load_file(dir, "puzzles.json")?,
             trends: load_file(dir, "trends.json")?,
+            regions: load_file(dir, "regions.json")?,
         };
         config.validate()?;
         Ok(config)
@@ -282,6 +305,33 @@ impl GameConfig {
 
         if self.products.premium_price_multiplier <= 1.0 {
             bail!("premium_price_multiplier має бути > 1.0");
+        }
+
+        if !self.regions.regions.iter().any(|r| r.unlock_cost_leaves == 0) {
+            bail!("потрібен хоча б один стартовий регіон з unlock_cost_leaves = 0");
+        }
+        for crop in &self.crops.crops {
+            let owners: Vec<&str> = self
+                .regions
+                .regions
+                .iter()
+                .filter(|r| r.crops.contains(&crop.id))
+                .map(|r| r.id.as_str())
+                .collect();
+            if owners.len() != 1 {
+                bail!(
+                    "культура '{}' має належати рівно одному регіону, знайдено: {:?}",
+                    crop.id,
+                    owners
+                );
+            }
+        }
+        for region in &self.regions.regions {
+            for crop_id in &region.crops {
+                if self.crop(crop_id).is_none() {
+                    bail!("регіон '{}' посилається на неіснуючу культуру '{}'", region.id, crop_id);
+                }
+            }
         }
 
         if self.trends.rotation_days == 0 {

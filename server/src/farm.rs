@@ -107,6 +107,16 @@ pub async fn plant(
             crop.name_uk, crop.unlock_company_level
         )));
     }
+    if let Some(region) = state.config.region_of_crop(&crop.id) {
+        if !crate::regions::region_owned(&mut *tx, &state.config, auth.player_id, &region.id)
+            .await?
+        {
+            return Err(ApiError::BadRequest(format!(
+                "'{}' росте в регіоні '{}' — спочатку відкрийте його ({} листя)",
+                crop.name_uk, region.name_uk, region.unlock_cost_leaves
+            )));
+        }
+    }
     let seed_from_inventory = sqlx::query(
         "UPDATE inventory SET amount = amount - 1
          WHERE player_id = $1 AND item_id = $2 AND amount >= 1",
