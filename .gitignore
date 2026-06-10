@@ -12,7 +12,7 @@ server/target/
 .env
 .env.local
 
-# Unity (client/) — додамо повний список, коли створимо Unity-проєкт
+# Unity (client/)
 client/[Ll]ibrary/
 client/[Tt]emp/
 client/[Oo]bj/
@@ -20,3 +20,11 @@ client/[Bb]uild/
 client/[Bb]uilds/
 client/[Ll]ogs/
 client/[Uu]serSettings/
+client/*.csproj
+client/*.sln
+client/.idea/
+client/.vs/
+client/.vsconfig
+client/[Mm]emoryCaptures/
+client/[Rr]ecordings/
+client/crashlytics-build.properties
