@@ -2,18 +2,21 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using FarmGame.Api;
+using FarmGame.Farm;
 using Newtonsoft.Json;
 using UnityEngine;
 
 namespace FarmGame.Core
 {
-    /// Тимчасовий bootstrap + дебаг-панель (OnGUI) для перевірки зв'язки з сервером.
-    /// Створюється автоматично в будь-якій сцені — нічого налаштовувати не треба.
-    /// Коли з'явиться справжній UI, панель приберемо.
+    /// Точка входу: логін, конфіг, ферма. HUD ресурсів і лог — тимчасово на OnGUI.
     public class GameBootstrap : MonoBehaviour
     {
+        public static GameBootstrap Instance { get; private set; }
+
+        public FarmResponse Farm { get; private set; }
+
         private readonly List<string> _log = new();
-        private FarmResponse _farm;
+        private FarmView _farmView;
         private bool _busy;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
@@ -22,6 +25,11 @@ namespace FarmGame.Core
             var go = new GameObject("GameBootstrap");
             go.AddComponent<GameBootstrap>();
             DontDestroyOnLoad(go);
+        }
+
+        private void Awake()
+        {
+            Instance = this;
         }
 
         private async void Start()
@@ -39,6 +47,8 @@ namespace FarmGame.Core
                     : "З поверненням" + (login.player.brand_name != null ? ", " + login.player.brand_name : "") + "!");
 
                 await LoadConfig();
+
+                _farmView = new GameObject("FarmView").AddComponent<FarmView>();
                 await RefreshFarm();
             }
             catch (ApiException e)
@@ -64,24 +74,26 @@ namespace FarmGame.Core
             var response = await Session.Api.GetConfig();
             Session.Config = response.config;
             Session.CacheConfig(response.version, JsonConvert.SerializeObject(response.config));
-            Log($"Конфіг завантажено з сервера (v{response.version}): " +
-                $"{response.config.crops.crops.Count} культур, {response.config.products.products.Count} продуктів");
+            Log($"Конфіг v{response.version}: {response.config.crops.crops.Count} культур, " +
+                $"{response.config.products.products.Count} продуктів");
         }
 
-        private async Awaitable RefreshFarm()
+        public async Awaitable RefreshFarm()
         {
-            _farm = await Session.Api.GetFarm();
-            Session.Player = _farm.player;
+            Farm = await Session.Api.GetFarm();
+            Session.Player = Farm.player;
+            _farmView?.Render(Farm);
         }
 
-        private void Log(string message)
+        public void Log(string message)
         {
             Debug.Log("[Farm] " + message);
             _log.Add(message);
-            if (_log.Count > 12) _log.RemoveAt(0);
+            if (_log.Count > 8) _log.RemoveAt(0);
         }
 
-        private async void Do(string label, Func<Awaitable> action)
+        /// Виконує дію API, після успіху оновлює ферму; помилки — в лог.
+        public async void RunAction(string label, Func<Awaitable> action)
         {
             if (_busy) return;
             _busy = true;
@@ -104,61 +116,59 @@ namespace FarmGame.Core
             }
         }
 
-        // ---------- Дебаг-панель ----------
+        // ---------- HUD (тимчасовий, до справжнього UI) ----------
 
         private void OnGUI()
         {
             var scale = Screen.height / 720f;
             GUI.matrix = Matrix4x4.Scale(new Vector3(scale, scale, 1f));
 
-            GUILayout.BeginArea(new Rect(10, 10, 420, 700));
+            GUILayout.BeginArea(new Rect(10, 10, 400, 700));
 
             var player = Session.Player;
             if (player != null)
             {
-                GUILayout.Label($"🪙 {player.coins}   🍃 {player.leaves} (lifetime {player.lifetime_leaves})   " +
-                                $"🔩 {player.parts}   рівень {player.company_level}   пазл {player.puzzle_level}");
+                GUILayout.Label($"🪙 {player.coins}   🍃 {player.leaves}   🔩 {player.parts}   " +
+                                $"рівень {player.company_level}   пазл {player.puzzle_level}");
             }
 
-            if (_farm != null)
+            if (Farm != null && player != null)
             {
-                foreach (var plot in _farm.plots)
+                // Продаж: сировина і продукція; насіння не продається — воно для посадки.
+                var sellable = Farm.inventory?
+                    .Where(kv => kv.Value > 0 && !kv.Key.StartsWith("seed_"))
+                    .ToList();
+                if (sellable is { Count: > 0 })
                 {
-                    var state = plot.crop_id == null
-                        ? "порожньо"
-                        : plot.is_ready ? $"{plot.crop_id} ✅ ГОТОВО" : $"{plot.crop_id} ⏳ {plot.seconds_remaining}с";
-                    GUILayout.BeginHorizontal();
-                    GUILayout.Label($"Ділянка {plot.plot_index}: {state}", GUILayout.Width(240));
-                    if (plot.crop_id == null && GUILayout.Button("Томат", GUILayout.Width(80)))
-                        Do("посадка", () => AsAwaitable(Session.Api.Plant(plot.plot_index, "tomato")));
-                    if (plot.crop_id != null && plot.is_ready && GUILayout.Button("Зібрати", GUILayout.Width(80)))
-                        Do("врожай", () => AsAwaitable(Session.Api.Harvest(plot.plot_index)));
-                    GUILayout.EndHorizontal();
-                }
-
-                if (_farm.inventory is { Count: > 0 })
-                {
-                    GUILayout.Label("Склад: " + string.Join(", ",
-                        _farm.inventory.Where(kv => kv.Value > 0).Select(kv => $"{kv.Key}×{kv.Value}")));
-                    foreach (var (itemId, amount) in _farm.inventory.Where(kv => kv.Value > 0).ToList())
+                    foreach (var (itemId, amount) in sellable)
                     {
-                        if (GUILayout.Button($"Продати {itemId} ×{amount}"))
-                            Do("продаж", () => AsAwaitable(Session.Api.Sell(itemId, amount)));
+                        if (GUILayout.Button($"Продати {itemId} ×{amount}", GUILayout.Width(260)))
+                            RunAction("продаж", () => Util.Discard(Session.Api.Sell(itemId, amount)));
                     }
                 }
 
-                if (player != null && GUILayout.Button($"Головоломка {player.puzzle_level + 1} (3⭐)"))
-                    Do("головоломка", () => AsAwaitable(Session.Api.CompletePuzzle(player.puzzle_level + 1, 3)));
-                if (GUILayout.Button("Оновити ферму"))
-                    Do("оновлення", async () => { });
+                var seeds = Farm.inventory?
+                    .Where(kv => kv.Value > 0 && kv.Key.StartsWith("seed_"))
+                    .Select(kv => $"{kv.Key.Substring(5)}×{kv.Value}")
+                    .ToList();
+                if (seeds is { Count: > 0 })
+                    GUILayout.Label("Насіння (безкоштовна посадка): " + string.Join(", ", seeds));
+
+                if (GUILayout.Button($"Головоломка {player.puzzle_level + 1} (3⭐)", GUILayout.Width(260)))
+                    RunAction("головоломка",
+                        () => Util.Discard(Session.Api.CompletePuzzle(player.puzzle_level + 1, 3)));
+
+                var config = Session.Config;
+                var nextPlot = config?.progression.plots.Find(p => p.index == player.plots_owned + 1);
+                if (nextPlot != null &&
+                    GUILayout.Button($"Купити ділянку №{nextPlot.index} ({nextPlot.cost_coins} 🪙)", GUILayout.Width(260)))
+                    RunAction("купівля ділянки", () => Util.Discard(Session.Api.BuyPlot()));
             }
 
-            GUILayout.Space(8);
+            GUILayout.Space(6);
             foreach (var line in _log) GUILayout.Label(line);
 
             GUILayout.EndArea();
         }
-
-        private static async Awaitable AsAwaitable<T>(Awaitable<T> call) => await call;
     }
 }
