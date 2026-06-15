@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using FarmGame.Api;
-using FarmGame.Farm;
 using Newtonsoft.Json;
 using UnityEngine;
 
@@ -16,7 +15,6 @@ namespace FarmGame.Core
         public FarmResponse Farm { get; private set; }
 
         private readonly List<string> _log = new();
-        private FarmView _farmView;
         private bool _busy;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
@@ -48,7 +46,6 @@ namespace FarmGame.Core
 
                 await LoadConfig();
 
-                _farmView = new GameObject("FarmView").AddComponent<FarmView>();
                 await RefreshFarm();
             }
             catch (ApiException e)
@@ -82,7 +79,6 @@ namespace FarmGame.Core
         {
             Farm = await Session.Api.GetFarm();
             Session.Player = Farm.player;
-            _farmView?.Render(Farm);
         }
 
         public void Log(string message)
