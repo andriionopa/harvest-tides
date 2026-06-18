@@ -88,7 +88,7 @@ namespace FarmGame.Farm
             var frame = Panel(_root, new Color(0.30f, 0.20f, 0.11f, 1f), panelW + 14f, panelH + 14f);
             var panel = Panel(_root, new Color(0.13f, 0.10f, 0.07f, 0.97f), panelW, panelH);
 
-            var title = Label(panel, "Title", 70, new Color(1f, 0.93f, 0.78f), TextAlignmentOptions.Center);
+            var title = Label(panel, "Title", 56, new Color(1f, 0.93f, 0.78f), TextAlignmentOptions.Center);
             Place(title.rectTransform, 0f, 26f, 800f, 92f);
             title.text = "Склад";
 
@@ -100,7 +100,7 @@ namespace FarmGame.Farm
 
             BuildScroll(panel, panelW);
 
-            _emptyLabel = Label(panel, "Empty", 36, new Color(1f, 1f, 1f, 0.6f), TextAlignmentOptions.Center);
+            _emptyLabel = Label(panel, "Empty", 30, new Color(1f, 1f, 1f, 0.6f), TextAlignmentOptions.Center);
             Place(_emptyLabel.rectTransform, 0f, 470f, 700f, 80f);
             _emptyLabel.text = "Порожньо";
 
@@ -224,21 +224,21 @@ namespace FarmGame.Farm
             iconRt.sizeDelta = new Vector2(80f, 80f);
             iconRt.anchoredPosition = new Vector2(22f, 0f);
 
-            var nameText = Label((RectTransform)rowGo.transform, "Name", 38, Color.white, TextAlignmentOptions.Left);
+            var nameText = Label((RectTransform)rowGo.transform, "Name", 32, Color.white, TextAlignmentOptions.Left);
             var nameRt = nameText.rectTransform;
             nameRt.anchorMin = new Vector2(0f, 0f);
             nameRt.anchorMax = new Vector2(1f, 1f);
             nameRt.offsetMin = new Vector2(128f, 0f);
-            nameRt.offsetMax = new Vector2(-180f, 0f);
+            nameRt.offsetMax = new Vector2(-250f, 0f);
             nameText.text = name;
 
-            var amountText = Label((RectTransform)rowGo.transform, "Amount", 42, new Color(1f, 0.85f, 0.4f), TextAlignmentOptions.Right);
+            var amountText = Label((RectTransform)rowGo.transform, "Amount", 34, new Color(1f, 0.85f, 0.4f), TextAlignmentOptions.Right);
             var amtRt = amountText.rectTransform;
             amtRt.anchorMin = new Vector2(1f, 0f);
             amtRt.anchorMax = new Vector2(1f, 1f);
             amtRt.pivot = new Vector2(1f, 0.5f);
-            amtRt.sizeDelta = new Vector2(170f, 0f);
-            amtRt.anchoredPosition = new Vector2(-26f, 0f);
+            amtRt.sizeDelta = new Vector2(230f, 0f);
+            amtRt.anchoredPosition = new Vector2(-44f, 0f);
             amountText.text = amount.ToString();
         }
 
@@ -273,7 +273,7 @@ namespace FarmGame.Farm
             Place((RectTransform)go.transform, x, 138f, 540f, 86f);
             go.GetComponent<Button>().onClick.AddListener(onClick);
 
-            var label = Label((RectTransform)go.transform, "Text", 34, Color.white, TextAlignmentOptions.Center);
+            var label = Label((RectTransform)go.transform, "Text", 30, Color.white, TextAlignmentOptions.Center);
             Stretch(label.rectTransform);
             label.text = text;
             return image;
