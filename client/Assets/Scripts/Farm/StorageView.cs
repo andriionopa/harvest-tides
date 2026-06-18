@@ -127,7 +127,7 @@ namespace FarmGame.Farm
             layout.childControlWidth = true;
             layout.childForceExpandHeight = false;
             layout.childForceExpandWidth = true;
-            contentGo.GetComponent<ContentSizeFitter>().verticalFit = ContentSizeFitter.Fit.PreferredSize;
+            contentGo.GetComponent<ContentSizeFitter>().verticalFit = ContentSizeFitter.FitMode.PreferredSize;
 
             var scroll = scrollGo.GetComponent<ScrollRect>();
             scroll.viewport = scrollRt;
