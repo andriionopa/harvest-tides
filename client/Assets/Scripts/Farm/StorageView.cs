@@ -15,6 +15,15 @@ namespace FarmGame.Farm
 
         private enum Tab { Supplies, Products }
 
+        private static readonly Dictionary<string, string> CropIconPath = new()
+        {
+            { "tomato", "Farm/tomato" },
+            { "apple", "Match3/apple" },
+            { "strawberry", "Match3/strawberry" },
+            { "orange", "Match3/orange" },
+            { "grape", "Match3/vinograd" },
+        };
+
         private static TMP_FontAsset _font;
         private static TMP_FontAsset Font => _font ??= TMP_FontAsset.CreateFontAsset(
             UnityEngine.Font.CreateDynamicFontFromOSFont(new[] { "Helvetica Neue", "Arial", "Helvetica" }, 48));
@@ -35,6 +44,7 @@ namespace FarmGame.Farm
             }
         }
 
+        private readonly Dictionary<string, Sprite> _iconCache = new();
         private RectTransform _root;
         private RectTransform _content;
         private TextMeshProUGUI _emptyLabel;
@@ -70,59 +80,55 @@ namespace FarmGame.Farm
             scaler.matchWidthOrHeight = 0.5f;
             _root = (RectTransform)canvasGo.transform;
 
-            var bg = new GameObject("Background", typeof(RectTransform), typeof(Image));
-            bg.transform.SetParent(_root, false);
-            var bgImage = bg.GetComponent<Image>();
-            bgImage.sprite = LoadBackground();
-            bgImage.color = bgImage.sprite != null ? Color.white : new Color(0.12f, 0.10f, 0.08f);
-            bgImage.preserveAspect = false;
-            Stretch(bg.GetComponent<RectTransform>());
+            AddImage(_root, "Background", LoadSprite(textureResourcePath), Color.white, false, Stretch);
+            AddImage(_root, "Dim", White, new Color(0f, 0f, 0f, 0.45f), false, Stretch);
 
-            var panel = Solid("Panel", new Color(0.06f, 0.05f, 0.04f, 0.78f));
-            CenterPanel(panel, 920f, 900f);
+            const float panelW = 1180f;
+            const float panelH = 900f;
+            var frame = Panel(_root, new Color(0.30f, 0.20f, 0.11f, 1f), panelW + 14f, panelH + 14f);
+            var panel = Panel(_root, new Color(0.13f, 0.10f, 0.07f, 0.97f), panelW, panelH);
 
-            var title = Label("Title", 64, Color.white, true);
-            PlaceTop(title.rectTransform, panel, 28f, 80f);
+            var title = Label(panel, "Title", 70, new Color(1f, 0.93f, 0.78f), TextAlignmentOptions.Center);
+            Place(title.rectTransform, 0f, 26f, 800f, 92f);
             title.text = "Склад";
 
-            _suppliesTab = TabButton("Сировина", -180f, panel, () => SetTab(Tab.Supplies));
-            _productsTab = TabButton("Готові продукти", 180f, panel, () => SetTab(Tab.Products));
+            _suppliesTab = TabButton(panel, "Сировина", -300f, () => SetTab(Tab.Supplies));
+            _productsTab = TabButton(panel, "Готові продукти", 300f, () => SetTab(Tab.Products));
 
-            BuildScroll(panel);
+            var divider = AddImage(panel, "Divider", White, new Color(1f, 1f, 1f, 0.12f), false, null);
+            Place(divider.rectTransform, 0f, 256f, panelW - 80f, 3f);
 
-            _emptyLabel = Label("Empty", 34, new Color(1f, 1f, 1f, 0.7f), true);
-            CenterIn(_emptyLabel.rectTransform, panel, 0f, -40f, 600f, 80f);
+            BuildScroll(panel, panelW);
+
+            _emptyLabel = Label(panel, "Empty", 36, new Color(1f, 1f, 1f, 0.6f), TextAlignmentOptions.Center);
+            Place(_emptyLabel.rectTransform, 0f, 470f, 700f, 80f);
             _emptyLabel.text = "Порожньо";
 
             BackButton();
             HighlightTabs();
         }
 
-        private void BuildScroll(RectTransform panel)
+        private void BuildScroll(RectTransform panel, float panelW)
         {
             var scrollGo = new GameObject("Scroll", typeof(RectTransform), typeof(ScrollRect), typeof(Image), typeof(RectMask2D));
             scrollGo.transform.SetParent(panel, false);
-            var scrollRt = scrollGo.GetComponent<RectTransform>();
-            scrollRt.anchorMin = new Vector2(0.5f, 0.5f);
-            scrollRt.anchorMax = new Vector2(0.5f, 0.5f);
-            scrollRt.pivot = new Vector2(0.5f, 1f);
-            scrollRt.sizeDelta = new Vector2(840f, 600f);
-            scrollRt.anchoredPosition = new Vector2(0f, 300f);
+            var scrollRt = (RectTransform)scrollGo.transform;
+            Place(scrollRt, 0f, 286f, panelW - 70f, 576f);
             var viewportImage = scrollGo.GetComponent<Image>();
             viewportImage.sprite = White;
-            viewportImage.color = new Color(1f, 1f, 1f, 0f);
+            viewportImage.color = new Color(1f, 1f, 1f, 0.001f);
 
             var contentGo = new GameObject("Content", typeof(RectTransform), typeof(VerticalLayoutGroup), typeof(ContentSizeFitter));
             contentGo.transform.SetParent(scrollGo.transform, false);
-            _content = contentGo.GetComponent<RectTransform>();
+            _content = (RectTransform)contentGo.transform;
             _content.anchorMin = new Vector2(0f, 1f);
             _content.anchorMax = new Vector2(1f, 1f);
             _content.pivot = new Vector2(0.5f, 1f);
             _content.anchoredPosition = Vector2.zero;
 
             var layout = contentGo.GetComponent<VerticalLayoutGroup>();
-            layout.spacing = 12f;
-            layout.padding = new RectOffset(10, 10, 6, 6);
+            layout.spacing = 10f;
+            layout.padding = new RectOffset(8, 8, 4, 4);
             layout.childControlHeight = true;
             layout.childControlWidth = true;
             layout.childForceExpandHeight = false;
@@ -135,7 +141,7 @@ namespace FarmGame.Farm
             scroll.horizontal = false;
             scroll.vertical = true;
             scroll.movementType = ScrollRect.MovementType.Clamped;
-            scroll.scrollSensitivity = 30f;
+            scroll.scrollSensitivity = 32f;
         }
 
         private void SetTab(Tab tab)
@@ -147,8 +153,8 @@ namespace FarmGame.Farm
 
         private void HighlightTabs()
         {
-            var on = new Color(0.96f, 0.66f, 0.16f, 1f);
-            var off = new Color(0.25f, 0.22f, 0.18f, 1f);
+            var on = new Color(0.94f, 0.62f, 0.16f, 1f);
+            var off = new Color(0.22f, 0.18f, 0.13f, 0.95f);
             _suppliesTab.color = _tab == Tab.Supplies ? on : off;
             _productsTab.color = _tab == Tab.Products ? on : off;
         }
@@ -175,21 +181,13 @@ namespace FarmGame.Farm
         {
             var rows = 0;
             foreach (var crop in config.crops.crops)
-            {
                 if (inventory.TryGetValue(crop.id, out var raw) && raw > 0)
-                {
-                    AddRow(crop.name_uk, raw, Util.CropColor(crop.id));
-                    rows++;
-                }
-            }
+                    AddRow(CropIcon(crop.id), crop.name_uk, raw, rows++);
+
             foreach (var crop in config.crops.crops)
-            {
                 if (inventory.TryGetValue("seed_" + crop.id, out var seeds) && seeds > 0)
-                {
-                    AddRow($"{crop.name_uk} — насіння", seeds, new Color(0.55f, 0.42f, 0.24f));
-                    rows++;
-                }
-            }
+                    AddRow(CropIcon(crop.id), $"{crop.name_uk} — насіння", seeds, rows++);
+
             return rows;
         }
 
@@ -199,84 +197,83 @@ namespace FarmGame.Farm
             foreach (var product in config.products.products)
             {
                 if (inventory.TryGetValue(product.id, out var amount) && amount > 0)
-                {
-                    AddRow(product.name_uk, amount, new Color(0.45f, 0.70f, 0.95f));
-                    rows++;
-                }
+                    AddRow(ProductIcon(product.id, config), product.name_uk, amount, rows++);
                 if (inventory.TryGetValue("premium:" + product.id, out var premium) && premium > 0)
-                {
-                    AddRow($"{product.name_uk} ✦ преміум", premium, new Color(0.96f, 0.80f, 0.30f));
-                    rows++;
-                }
+                    AddRow(ProductIcon(product.id, config), $"{product.name_uk} ✦", premium, rows++);
             }
             return rows;
         }
 
-        private void AddRow(string name, long amount, Color accent)
+        private void AddRow(Sprite icon, string name, long amount, int index)
         {
             var rowGo = new GameObject("Row", typeof(RectTransform), typeof(Image), typeof(LayoutElement));
             rowGo.transform.SetParent(_content, false);
             rowGo.GetComponent<Image>().sprite = White;
-            rowGo.GetComponent<Image>().color = new Color(1f, 1f, 1f, 0.07f);
-            rowGo.GetComponent<LayoutElement>().preferredHeight = 84f;
+            rowGo.GetComponent<Image>().color = index % 2 == 0
+                ? new Color(1f, 1f, 1f, 0.05f)
+                : new Color(1f, 1f, 1f, 0.10f);
+            rowGo.GetComponent<LayoutElement>().preferredHeight = 104f;
 
-            var dot = new GameObject("Dot", typeof(RectTransform), typeof(Image));
-            dot.transform.SetParent(rowGo.transform, false);
-            dot.GetComponent<Image>().sprite = White;
-            dot.GetComponent<Image>().color = accent;
-            var dotRt = dot.GetComponent<RectTransform>();
-            dotRt.anchorMin = new Vector2(0f, 0.5f);
-            dotRt.anchorMax = new Vector2(0f, 0.5f);
-            dotRt.pivot = new Vector2(0f, 0.5f);
-            dotRt.sizeDelta = new Vector2(18f, 52f);
-            dotRt.anchoredPosition = new Vector2(20f, 0f);
+            var iconImage = AddImage((RectTransform)rowGo.transform, "Icon", icon ?? White,
+                icon != null ? Color.white : new Color(1f, 1f, 1f, 0.15f), false, null);
+            iconImage.preserveAspect = true;
+            var iconRt = iconImage.rectTransform;
+            iconRt.anchorMin = new Vector2(0f, 0.5f);
+            iconRt.anchorMax = new Vector2(0f, 0.5f);
+            iconRt.pivot = new Vector2(0f, 0.5f);
+            iconRt.sizeDelta = new Vector2(80f, 80f);
+            iconRt.anchoredPosition = new Vector2(22f, 0f);
 
-            var nameText = Label("Name", 34, Color.white, false);
-            nameText.transform.SetParent(rowGo.transform, false);
+            var nameText = Label((RectTransform)rowGo.transform, "Name", 38, Color.white, TextAlignmentOptions.Left);
             var nameRt = nameText.rectTransform;
             nameRt.anchorMin = new Vector2(0f, 0f);
             nameRt.anchorMax = new Vector2(1f, 1f);
-            nameRt.offsetMin = new Vector2(58f, 0f);
-            nameRt.offsetMax = new Vector2(-170f, 0f);
-            nameText.alignment = TextAlignmentOptions.Left;
+            nameRt.offsetMin = new Vector2(128f, 0f);
+            nameRt.offsetMax = new Vector2(-180f, 0f);
             nameText.text = name;
 
-            var amountText = Label("Amount", 38, accent, true);
-            amountText.transform.SetParent(rowGo.transform, false);
+            var amountText = Label((RectTransform)rowGo.transform, "Amount", 42, new Color(1f, 0.85f, 0.4f), TextAlignmentOptions.Right);
             var amtRt = amountText.rectTransform;
             amtRt.anchorMin = new Vector2(1f, 0f);
             amtRt.anchorMax = new Vector2(1f, 1f);
             amtRt.pivot = new Vector2(1f, 0.5f);
-            amtRt.sizeDelta = new Vector2(160f, 0f);
-            amtRt.anchoredPosition = new Vector2(-20f, 0f);
-            amountText.alignment = TextAlignmentOptions.Right;
+            amtRt.sizeDelta = new Vector2(170f, 0f);
+            amtRt.anchoredPosition = new Vector2(-26f, 0f);
             amountText.text = amount.ToString();
         }
 
-        private Sprite LoadBackground()
+        private Sprite CropIcon(string cropId) =>
+            CropIconPath.TryGetValue(cropId, out var path) ? LoadSprite(path) : null;
+
+        private Sprite ProductIcon(string productId, GameConfig config)
         {
-            var tex = Resources.Load<Texture2D>(textureResourcePath);
-            return tex != null
-                ? Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), new Vector2(0.5f, 0.5f), 100f)
-                : null;
+            foreach (var crop in config.crops.crops)
+                if (productId.StartsWith(crop.id))
+                    return CropIcon(crop.id);
+            return null;
         }
 
-        private Image TabButton(string text, float x, RectTransform panel, UnityEngine.Events.UnityAction onClick)
+        private Sprite LoadSprite(string path)
+        {
+            if (_iconCache.TryGetValue(path, out var cached)) return cached;
+            var tex = Resources.Load<Texture2D>(path);
+            var sprite = tex != null
+                ? Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), new Vector2(0.5f, 0.5f), 100f)
+                : null;
+            _iconCache[path] = sprite;
+            return sprite;
+        }
+
+        private Image TabButton(RectTransform panel, string text, float x, UnityEngine.Events.UnityAction onClick)
         {
             var go = new GameObject("Tab", typeof(RectTransform), typeof(Image), typeof(Button));
             go.transform.SetParent(panel, false);
             var image = go.GetComponent<Image>();
             image.sprite = White;
-            var rt = go.GetComponent<RectTransform>();
-            rt.anchorMin = new Vector2(0.5f, 1f);
-            rt.anchorMax = new Vector2(0.5f, 1f);
-            rt.pivot = new Vector2(0.5f, 1f);
-            rt.sizeDelta = new Vector2(340f, 72f);
-            rt.anchoredPosition = new Vector2(x, -130f);
+            Place((RectTransform)go.transform, x, 138f, 540f, 86f);
             go.GetComponent<Button>().onClick.AddListener(onClick);
 
-            var label = Label("Text", 32, Color.white, true);
-            label.transform.SetParent(go.transform, false);
+            var label = Label((RectTransform)go.transform, "Text", 34, Color.white, TextAlignmentOptions.Center);
             Stretch(label.rectTransform);
             label.text = text;
             return image;
@@ -287,70 +284,68 @@ namespace FarmGame.Farm
             var go = new GameObject("BackButton", typeof(RectTransform), typeof(Image), typeof(Button));
             go.transform.SetParent(_root, false);
             go.GetComponent<Image>().sprite = White;
-            go.GetComponent<Image>().color = new Color(0.20f, 0.16f, 0.12f, 0.92f);
-            var rt = go.GetComponent<RectTransform>();
+            go.GetComponent<Image>().color = new Color(0.30f, 0.20f, 0.11f, 0.95f);
+            var rt = (RectTransform)go.transform;
             rt.anchorMin = new Vector2(0f, 1f);
             rt.anchorMax = new Vector2(0f, 1f);
             rt.pivot = new Vector2(0f, 1f);
-            rt.sizeDelta = new Vector2(200f, 72f);
-            rt.anchoredPosition = new Vector2(28f, -28f);
+            rt.sizeDelta = new Vector2(210f, 76f);
+            rt.anchoredPosition = new Vector2(30f, -30f);
             go.GetComponent<Button>().onClick.AddListener(() => SceneManager.LoadScene(mapSceneName));
 
-            var label = Label("Text", 32, Color.white, true);
-            label.transform.SetParent(go.transform, false);
+            var label = Label(rt, "Text", 32, Color.white, TextAlignmentOptions.Center);
             Stretch(label.rectTransform);
             label.text = "← Карта";
         }
 
-        private TextMeshProUGUI Label(string name, float size, Color color, bool center)
+        private TextMeshProUGUI Label(RectTransform parent, string name, float size, Color color, TextAlignmentOptions align)
         {
             var go = new GameObject(name, typeof(RectTransform));
+            go.transform.SetParent(parent, false);
             var text = go.AddComponent<TextMeshProUGUI>();
             text.font = Font;
             text.fontSize = size;
             text.color = color;
-            text.alignment = center ? TextAlignmentOptions.Center : TextAlignmentOptions.Left;
+            text.alignment = align;
             text.raycastTarget = false;
             text.textWrappingMode = TextWrappingModes.NoWrap;
             return text;
         }
 
-        private RectTransform Solid(string name, Color color)
+        private Image AddImage(RectTransform parent, string name, Sprite sprite, Color color, bool raycast, System.Action<RectTransform> layout)
         {
             var go = new GameObject(name, typeof(RectTransform), typeof(Image));
-            go.transform.SetParent(_root, false);
-            go.GetComponent<Image>().sprite = White;
-            go.GetComponent<Image>().color = color;
-            return go.GetComponent<RectTransform>();
+            go.transform.SetParent(parent, false);
+            var image = go.GetComponent<Image>();
+            image.sprite = sprite;
+            image.color = color;
+            image.raycastTarget = raycast;
+            layout?.Invoke((RectTransform)go.transform);
+            return image;
         }
 
-        private static void CenterPanel(RectTransform rt, float w, float h)
+        private RectTransform Panel(RectTransform parent, Color color, float w, float h)
         {
+            var go = new GameObject("Panel", typeof(RectTransform), typeof(Image));
+            go.transform.SetParent(parent, false);
+            go.GetComponent<Image>().sprite = White;
+            go.GetComponent<Image>().color = color;
+            var rt = (RectTransform)go.transform;
             rt.anchorMin = new Vector2(0.5f, 0.5f);
             rt.anchorMax = new Vector2(0.5f, 0.5f);
             rt.pivot = new Vector2(0.5f, 0.5f);
             rt.sizeDelta = new Vector2(w, h);
             rt.anchoredPosition = Vector2.zero;
+            return rt;
         }
 
-        private static void PlaceTop(RectTransform rt, RectTransform parent, float topOffset, float h)
+        private static void Place(RectTransform rt, float x, float yFromTop, float w, float h)
         {
-            rt.SetParent(parent, false);
             rt.anchorMin = new Vector2(0.5f, 1f);
             rt.anchorMax = new Vector2(0.5f, 1f);
             rt.pivot = new Vector2(0.5f, 1f);
-            rt.sizeDelta = new Vector2(800f, h);
-            rt.anchoredPosition = new Vector2(0f, -topOffset);
-        }
-
-        private static void CenterIn(RectTransform rt, RectTransform parent, float x, float y, float w, float h)
-        {
-            rt.SetParent(parent, false);
-            rt.anchorMin = new Vector2(0.5f, 0.5f);
-            rt.anchorMax = new Vector2(0.5f, 0.5f);
-            rt.pivot = new Vector2(0.5f, 0.5f);
             rt.sizeDelta = new Vector2(w, h);
-            rt.anchoredPosition = new Vector2(x, y);
+            rt.anchoredPosition = new Vector2(x, -yFromTop);
         }
 
         private static void Stretch(RectTransform rt)
@@ -363,7 +358,7 @@ namespace FarmGame.Farm
 
         private static void EnsureEventSystem()
         {
-            if (FindFirstObjectByType<UnityEngine.EventSystems.EventSystem>() != null) return;
+            if (FindAnyObjectByType<UnityEngine.EventSystems.EventSystem>() != null) return;
             new GameObject("EventSystem",
                 typeof(UnityEngine.EventSystems.EventSystem),
                 typeof(UnityEngine.EventSystems.StandaloneInputModule));
