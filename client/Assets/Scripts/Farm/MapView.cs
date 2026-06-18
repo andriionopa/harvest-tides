@@ -16,6 +16,8 @@ namespace FarmGame.Farm
         [SerializeField] private Rect saucerZone = new(0.40f, 0.42f, 0.20f, 0.18f);
         [SerializeField] private string fieldSceneName = "Field";
         [SerializeField] private Rect fieldZone = new(0.307f, 0.665f, 0.144f, 0.117f);
+        [SerializeField] private string storageSceneName = "Storage";
+        [SerializeField] private Rect storageZone = new(0.188f, 0.442f, 0.088f, 0.122f);
 
         private Camera _camera;
         private MeshCollider _collider;
@@ -174,6 +176,7 @@ namespace FarmGame.Farm
             Debug.Log($"[Map] tap UV = ({uv.x:F3}, {uv.y:F3})");
             if (fieldZone.Contains(uv)) SceneManager.LoadScene(fieldSceneName);
             else if (saucerZone.Contains(uv)) SceneManager.LoadScene(saucerSceneName);
+            else if (storageZone.Contains(uv)) SceneManager.LoadScene(storageSceneName);
         }
 
         private void HandlePinch()
