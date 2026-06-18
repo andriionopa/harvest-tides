@@ -1,0 +1,10 @@
+{
+  "goal_count": 3,
+  "min_amount": 2,
+  "max_amount": 5,
+  "slack": 2,
+  "filler_count": 24,
+  "fruit_count": 7,
+  "reward_coins": 25,
+  "session_ttl_secs": 7200
+}

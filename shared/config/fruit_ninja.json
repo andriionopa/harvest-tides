@@ -1,0 +1,8 @@
+{
+  "win_score": 40,
+  "spawn_count": 160,
+  "bomb_per_mille": 70,
+  "fruit_count": 7,
+  "reward_coins": 25,
+  "session_ttl_secs": 7200
+}

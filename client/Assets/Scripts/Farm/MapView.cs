@@ -1,4 +1,6 @@
 using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.SceneManagement;
 
 namespace FarmGame.Farm
 {
@@ -9,21 +11,46 @@ namespace FarmGame.Farm
         [SerializeField] private float scrollZoomSpeed = 0.1f;
         [SerializeField] private float pinchZoomSpeed = 0.005f;
         [SerializeField] private float maxZoomInFraction = 0.35f;
+        [SerializeField] private float tapDragThreshold = 10f;
+        [SerializeField] private string saucerSceneName = "Saucery";
+        [SerializeField] private Rect saucerZone = new(0.40f, 0.42f, 0.20f, 0.18f);
+        [SerializeField] private string fieldSceneName = "Field";
+        [SerializeField] private Rect fieldZone = new(0.307f, 0.665f, 0.144f, 0.117f);
 
         private Camera _camera;
+        private MeshCollider _collider;
         private float _mapWidth = 1f;
         private float _mapHeight = 1f;
         private float _coverSize = 1f;
         private float _minSize = 0.35f;
         private Vector2 _lastPanPosition;
+        private Vector2 _pointerDownPosition;
+        private bool _dragged;
         private float _lastPinchDistance;
 
         private void Awake()
         {
             var texture = Resources.Load<Texture2D>(textureResourcePath);
             BuildMapQuad(texture);
+            _collider = GetComponent<MeshCollider>();
             _camera = Camera.main;
             ConfigureCamera();
+            EnsureHud();
+            EnsureCrops();
+        }
+
+        private static void EnsureHud()
+        {
+            if (FindFirstObjectByType<MainHud>() == null)
+                new GameObject("MainHud").AddComponent<MainHud>();
+        }
+
+        private void EnsureCrops()
+        {
+            var go = new GameObject("MapCrops");
+            go.transform.SetParent(transform, false);
+            var crops = go.AddComponent<MapCrops>();
+            crops.Configure(fieldZone, _mapWidth, _mapHeight);
         }
 
         private void BuildMapQuad(Texture2D texture)
@@ -72,9 +99,20 @@ namespace FarmGame.Farm
             if (_camera == null) return;
             RecalculateZoomLimits();
 
+            if (PointerOverUi()) return;
+
             if (Input.touchCount >= 2) HandlePinch();
-            else if (Input.touchCount == 1) HandleTouchPan();
+            else if (Input.touchCount == 1) HandleTouch();
             else HandleMouse();
+        }
+
+        private static bool PointerOverUi()
+        {
+            var es = EventSystem.current;
+            if (es == null) return false;
+            return Input.touchCount > 0
+                ? es.IsPointerOverGameObject(Input.GetTouch(0).fingerId)
+                : es.IsPointerOverGameObject();
         }
 
         private void RecalculateZoomLimits()
@@ -89,19 +127,53 @@ namespace FarmGame.Farm
             var scroll = Input.mouseScrollDelta.y;
             if (Mathf.Abs(scroll) > 0.001f) ApplyZoom(1f - scroll * scrollZoomSpeed);
 
-            if (Input.GetMouseButtonDown(0)) _lastPanPosition = Input.mousePosition;
+            if (Input.GetMouseButtonDown(0))
+            {
+                _pointerDownPosition = Input.mousePosition;
+                _lastPanPosition = Input.mousePosition;
+                _dragged = false;
+            }
             else if (Input.GetMouseButton(0))
             {
                 Vector2 current = Input.mousePosition;
+                if (((Vector2)Input.mousePosition - _pointerDownPosition).magnitude > tapDragThreshold) _dragged = true;
                 ApplyPan(current - _lastPanPosition);
                 _lastPanPosition = current;
             }
+            else if (Input.GetMouseButtonUp(0) && !_dragged)
+            {
+                HandleTap(Input.mousePosition);
+            }
         }
 
-        private void HandleTouchPan()
+        private void HandleTouch()
         {
             var touch = Input.GetTouch(0);
-            if (touch.phase == TouchPhase.Moved) ApplyPan(touch.deltaPosition);
+            switch (touch.phase)
+            {
+                case TouchPhase.Began:
+                    _pointerDownPosition = touch.position;
+                    _dragged = false;
+                    break;
+                case TouchPhase.Moved:
+                    if ((touch.position - _pointerDownPosition).magnitude > tapDragThreshold) _dragged = true;
+                    ApplyPan(touch.deltaPosition);
+                    break;
+                case TouchPhase.Ended when !_dragged:
+                    HandleTap(touch.position);
+                    break;
+            }
+        }
+
+        private void HandleTap(Vector2 screenPosition)
+        {
+            var ray = _camera.ScreenPointToRay(screenPosition);
+            if (!Physics.Raycast(ray, out var hit, 100f) || hit.collider != _collider) return;
+
+            var uv = hit.textureCoord;
+            Debug.Log($"[Map] tap UV = ({uv.x:F3}, {uv.y:F3})");
+            if (fieldZone.Contains(uv)) SceneManager.LoadScene(fieldSceneName);
+            else if (saucerZone.Contains(uv)) SceneManager.LoadScene(saucerSceneName);
         }
 
         private void HandlePinch()

@@ -110,8 +110,35 @@ pub struct DropTable {
 }
 
 #[derive(Debug, Serialize, Deserialize)]
+pub struct PuzzleBoard {
+    pub cols: u32,
+    pub rows: u32,
+    pub fruit_count: u32,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+pub struct LevelDesign {
+    pub goal_count: u32,
+    pub base_amount: u32,
+    pub amount_step: u32,
+    pub level_amount_mod: u32,
+    pub moves_base: u32,
+    pub moves_level_mod: u32,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+pub struct StarMovesLeft {
+    pub three: u32,
+    pub two: u32,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
 pub struct PuzzlesFile {
     pub reward_formula: RewardFormula,
+    pub board: PuzzleBoard,
+    pub level_design: LevelDesign,
+    pub star_moves_left: StarMovesLeft,
+    pub session_ttl_secs: i64,
     pub drop_tables: Vec<DropTable>,
 }
 
@@ -156,12 +183,36 @@ pub struct FairsFile {
 }
 
 #[derive(Debug, Serialize, Deserialize)]
+pub struct FruitNinjaFile {
+    pub win_score: u32,
+    pub spawn_count: u32,
+    pub bomb_per_mille: u32,
+    pub fruit_count: u32,
+    pub reward_coins: i64,
+    pub session_ttl_secs: i64,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+pub struct RecipeFile {
+    pub goal_count: u32,
+    pub min_amount: u32,
+    pub max_amount: u32,
+    pub slack: u32,
+    pub filler_count: u32,
+    pub fruit_count: u32,
+    pub reward_coins: i64,
+    pub session_ttl_secs: i64,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
 pub struct GameConfig {
     pub crops: CropsFile,
     pub products: ProductsFile,
     pub machines: MachinesFile,
     pub progression: ProgressionFile,
     pub puzzles: PuzzlesFile,
+    pub fruit_ninja: FruitNinjaFile,
+    pub recipe: RecipeFile,
     pub trends: TrendsFile,
     pub regions: RegionsFile,
     pub fairs: FairsFile,
@@ -192,6 +243,17 @@ impl GameConfig {
         let mult = formula.star_multipliers.get(&stars.to_string())?;
         Some(((formula.base_coins + formula.coins_per_level * level as u64) as f64 * mult).floor()
             as i64)
+    }
+
+    pub fn puzzle_stars(&self, moves_left: u32) -> u8 {
+        let s = &self.puzzles.star_moves_left;
+        if moves_left >= s.three {
+            3
+        } else if moves_left >= s.two {
+            2
+        } else {
+            1
+        }
     }
 
     pub fn drop_table_for(&self, level: u32) -> Option<&DropTable> {
@@ -265,6 +327,8 @@ impl GameConfig {
             machines: load_file(dir, "machines.json")?,
             progression: load_file(dir, "progression.json")?,
             puzzles: load_file(dir, "puzzles.json")?,
+            fruit_ninja: load_file(dir, "fruit_ninja.json")?,
+            recipe: load_file(dir, "recipe.json")?,
             trends: load_file(dir, "trends.json")?,
             regions: load_file(dir, "regions.json")?,
             fairs: load_file(dir, "fairs.json")?,
@@ -318,6 +382,27 @@ impl GameConfig {
             prev_leaves = Some(cl.lifetime_leaves_required);
         }
 
+        let board = &self.puzzles.board;
+        if board.fruit_count < 3 {
+            bail!("board.fruit_count має бути >= 3");
+        }
+        if board.cols < 3 || board.rows < 3 {
+            bail!("board.cols та board.rows мають бути >= 3");
+        }
+        let design = &self.puzzles.level_design;
+        if design.goal_count == 0 || design.goal_count > board.fruit_count {
+            bail!("level_design.goal_count має бути в межах [1, fruit_count]");
+        }
+        if design.level_amount_mod == 0 || design.moves_level_mod == 0 {
+            bail!("level_amount_mod та moves_level_mod мають бути >= 1 (модуль)");
+        }
+        if self.puzzles.star_moves_left.three <= self.puzzles.star_moves_left.two {
+            bail!("star_moves_left.three має бути більшим за two");
+        }
+        if self.puzzles.session_ttl_secs <= 0 {
+            bail!("session_ttl_secs має бути > 0");
+        }
+
         for table in &self.puzzles.drop_tables {
             if table.level_range.0 > table.level_range.1 {
                 bail!("таблиця дропу: некоректний діапазон рівнів {:?}", table.level_range);
@@ -334,6 +419,40 @@ impl GameConfig {
                     bail!("невідомий тип дропу '{}'", drop.item);
                 }
             }
+        }
+
+        let ninja = &self.fruit_ninja;
+        if ninja.fruit_count < 1 {
+            bail!("fruit_ninja.fruit_count має бути >= 1");
+        }
+        if ninja.bomb_per_mille > 1000 {
+            bail!("fruit_ninja.bomb_per_mille має бути в межах [0, 1000]");
+        }
+        if ninja.spawn_count <= ninja.win_score {
+            bail!("fruit_ninja.spawn_count має бути більшим за win_score");
+        }
+        if ninja.reward_coins < 0 {
+            bail!("fruit_ninja.reward_coins не може бути від'ємним");
+        }
+        if ninja.session_ttl_secs <= 0 {
+            bail!("fruit_ninja.session_ttl_secs має бути > 0");
+        }
+
+        let recipe = &self.recipe;
+        if recipe.fruit_count < 1 {
+            bail!("recipe.fruit_count має бути >= 1");
+        }
+        if recipe.goal_count == 0 || recipe.goal_count > recipe.fruit_count {
+            bail!("recipe.goal_count має бути в межах [1, fruit_count]");
+        }
+        if recipe.min_amount == 0 || recipe.max_amount < recipe.min_amount {
+            bail!("recipe: потрібно 1 <= min_amount <= max_amount");
+        }
+        if recipe.reward_coins < 0 {
+            bail!("recipe.reward_coins не може бути від'ємним");
+        }
+        if recipe.session_ttl_secs <= 0 {
+            bail!("recipe.session_ttl_secs має бути > 0");
         }
 
         if self.products.premium_price_multiplier <= 1.0 {

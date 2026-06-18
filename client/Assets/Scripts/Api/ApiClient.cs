@@ -91,8 +91,23 @@ namespace FarmGame.Api
 
         // ---------- Головоломки ----------
 
-        public Awaitable<PuzzleCompleteResponse> CompletePuzzle(int level, int stars) =>
-            Send<PuzzleCompleteResponse>("POST", "/v1/puzzles/complete", new { level, stars });
+        public Awaitable<PuzzleStartResponse> StartPuzzle(int level) =>
+            Send<PuzzleStartResponse>("POST", "/v1/puzzles/start", new { level });
+
+        public Awaitable<PuzzleCompleteResponse> CompletePuzzle(string sessionId, object moves) =>
+            Send<PuzzleCompleteResponse>("POST", "/v1/puzzles/complete", new { session_id = sessionId, moves });
+
+        public Awaitable<NinjaStartResponse> StartNinja() =>
+            Send<NinjaStartResponse>("POST", "/v1/ninja/start");
+
+        public Awaitable<NinjaCompleteResponse> CompleteNinja(string sessionId, object sliced) =>
+            Send<NinjaCompleteResponse>("POST", "/v1/ninja/complete", new { session_id = sessionId, sliced });
+
+        public Awaitable<RecipeStartResponse> StartRecipe() =>
+            Send<RecipeStartResponse>("POST", "/v1/recipe/start");
+
+        public Awaitable<RecipeCompleteResponse> CompleteRecipe(string sessionId, object collected) =>
+            Send<RecipeCompleteResponse>("POST", "/v1/recipe/complete", new { session_id = sessionId, collected });
 
         // ---------- Тренди, регіони, ярмарок ----------
 

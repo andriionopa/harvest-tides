@@ -351,14 +351,71 @@ namespace FarmGame.Api
     }
 
     [Serializable]
+    public class PuzzleGoal
+    {
+        public int fruit;
+        public int amount;
+    }
+
+    [Serializable]
+    public class PuzzleStartResponse
+    {
+        public string session_id;
+        public long seed;
+        public int level;
+        public int move_limit;
+        public List<PuzzleGoal> goals;
+    }
+
+    [Serializable]
     public class PuzzleCompleteResponse
     {
+        public bool won;
         public PlayerState player;
         public int level;
         public int stars;
         public bool is_first_completion;
         public long coins_gained;
         public List<PuzzleDrop> drops;
+    }
+
+    [Serializable]
+    public class NinjaStartResponse
+    {
+        public string session_id;
+        public long seed;
+        public int spawn_count;
+        public int bomb_per_mille;
+        public int fruit_count;
+        public int win_score;
+    }
+
+    [Serializable]
+    public class NinjaCompleteResponse
+    {
+        public bool won;
+        public PlayerState player;
+        public int score;
+        public int win_score;
+        public long coins_gained;
+    }
+
+    [Serializable]
+    public class RecipeStartResponse
+    {
+        public string session_id;
+        public long seed;
+        public int fruit_count;
+        public List<PuzzleGoal> goals;
+        public List<int> bag;
+    }
+
+    [Serializable]
+    public class RecipeCompleteResponse
+    {
+        public bool won;
+        public PlayerState player;
+        public long coins_gained;
     }
 
     // ---------- Тренди, регіони, ярмарок ----------

@@ -4,6 +4,21 @@
     "coins_per_level": 5,
     "star_multipliers": { "1": 1.0, "2": 1.25, "3": 1.5 }
   },
+  "board": {
+    "cols": 7,
+    "rows": 7,
+    "fruit_count": 7
+  },
+  "level_design": {
+    "goal_count": 3,
+    "base_amount": 8,
+    "amount_step": 6,
+    "level_amount_mod": 5,
+    "moves_base": 22,
+    "moves_level_mod": 8
+  },
+  "star_moves_left": { "three": 8, "two": 4 },
+  "session_ttl_secs": 7200,
   "drop_tables": [
     {
       "level_range": [1, 10],

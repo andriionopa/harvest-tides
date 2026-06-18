@@ -91,17 +91,48 @@ async fn full_game_cycle() {
     assert_eq!(relogin["is_new_player"], false);
     assert_eq!(relogin["player"]["id"], login["player"]["id"]);
 
-    // --- Головоломки ---
+    // --- Головоломки: server-authoritative (seed + replay) ---
     let (status, _) =
-        call(&app, "POST", "/v1/puzzles/complete", token, Some(json!({"level": 5, "stars": 3})))
-            .await;
+        call(&app, "POST", "/v1/puzzles/start", token, Some(json!({"level": 5}))).await;
     assert_eq!(status, StatusCode::BAD_REQUEST, "пропуск рівнів заборонено");
 
-    let (status, puzzle) =
-        call(&app, "POST", "/v1/puzzles/complete", token, Some(json!({"level": 1, "stars": 3})))
-            .await;
+    let (status, started) =
+        call(&app, "POST", "/v1/puzzles/start", token, Some(json!({"level": 1}))).await;
     assert_eq!(status, StatusCode::OK);
-    assert_eq!(puzzle["coins_gained"].as_i64().unwrap(), config.puzzle_coins(1, 3).unwrap());
+    let session_id = started["session_id"].as_str().unwrap().to_string();
+    assert_eq!(started["goals"].as_array().unwrap().len(), 3);
+
+    let (status, lost) = call(
+        &app,
+        "POST",
+        "/v1/puzzles/complete",
+        token,
+        Some(json!({ "session_id": session_id, "moves": [] })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(lost["won"], false, "порожній лог ходів не виграє");
+    assert_eq!(lost["coins_gained"].as_i64().unwrap(), 0);
+
+    let (status, _) = call(
+        &app,
+        "POST",
+        "/v1/puzzles/complete",
+        token,
+        Some(json!({ "session_id": session_id, "moves": [] })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "сесія одноразова");
+
+    let (status, _) = call(
+        &app,
+        "POST",
+        "/v1/puzzles/complete",
+        token,
+        Some(json!({ "session_id": Uuid::new_v4(), "moves": [] })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "невідома сесія відхиляється");
 
     // --- Ферма: посадка і таймер ---
     let (status, _) = call(

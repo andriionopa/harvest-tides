@@ -3,7 +3,7 @@ use axum::routing::{get, patch, post};
 use axum::{Json, Router};
 
 use crate::state::AppState;
-use crate::{auth, craft, fairs, farm, machines, player, puzzles, regions, trends};
+use crate::{auth, craft, fairs, farm, machines, ninja, player, puzzles, recipe, regions, trends};
 
 pub fn app(state: AppState) -> Router {
     Router::new()
@@ -25,7 +25,12 @@ pub fn app(state: AppState) -> Router {
         .route("/v1/craft/start", post(craft::start_craft))
         .route("/v1/craft/collect", post(craft::collect_craft))
         .route("/v1/puzzles", get(puzzles::get_progress))
+        .route("/v1/puzzles/start", post(puzzles::start))
         .route("/v1/puzzles/complete", post(puzzles::complete))
+        .route("/v1/ninja/start", post(ninja::start))
+        .route("/v1/ninja/complete", post(ninja::complete))
+        .route("/v1/recipe/start", post(recipe::start))
+        .route("/v1/recipe/complete", post(recipe::complete))
         .route("/v1/trends", get(trends::get_trends))
         .route("/v1/regions", get(regions::get_regions))
         .route("/v1/regions/unlock", post(regions::unlock_region))

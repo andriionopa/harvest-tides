@@ -1,12 +1,16 @@
 use axum::extract::State;
 use axum::Json;
+use chrono::{DateTime, Duration, Utc};
 use serde::Deserialize;
 use serde_json::{json, Value};
+use sqlx::types::Json as SqlxJson;
+use uuid::Uuid;
 
 use crate::auth::AuthPlayer;
 use crate::error::ApiError;
 use crate::farm::lock_player;
 use crate::player::fetch_player;
+use crate::puzzle_engine::{self, Goal, SwapMove};
 use crate::state::AppState;
 
 const REPLAY_REWARD_DIVISOR: i64 = 4;
@@ -29,9 +33,77 @@ pub async fn get_progress(
 }
 
 #[derive(Debug, Deserialize)]
-pub struct CompletePuzzleRequest {
+pub struct StartPuzzleRequest {
     pub level: i32,
-    pub stars: u8,
+}
+
+pub async fn start(
+    auth: AuthPlayer,
+    State(state): State<AppState>,
+    Json(req): Json<StartPuzzleRequest>,
+) -> Result<Json<Value>, ApiError> {
+    if req.level < 1 {
+        return Err(ApiError::BadRequest("некоректний номер рівня".into()));
+    }
+    let player = fetch_player(&state.pool, auth.player_id).await?;
+    if req.level > player.puzzle_level + 1 {
+        return Err(ApiError::BadRequest(format!(
+            "спочатку пройдіть рівень {}",
+            player.puzzle_level + 1
+        )));
+    }
+
+    let seed = (rand::random::<u64>() >> 1) as i64;
+    let spec = puzzle_engine::generate_level(&state.config, req.level as u32, seed as u64);
+    let session_id = Uuid::new_v4();
+
+    sqlx::query(
+        "INSERT INTO puzzle_sessions (id, player_id, level, seed, goals, move_limit)
+         VALUES ($1, $2, $3, $4, $5, $6)",
+    )
+    .bind(session_id)
+    .bind(auth.player_id)
+    .bind(req.level)
+    .bind(seed)
+    .bind(SqlxJson(&spec.goals))
+    .bind(spec.move_limit as i32)
+    .execute(&state.pool)
+    .await?;
+
+    let goals: Vec<Value> =
+        spec.goals.iter().map(|g| json!({ "fruit": g.fruit, "amount": g.amount })).collect();
+    Ok(Json(json!({
+        "session_id": session_id,
+        "seed": seed,
+        "level": req.level,
+        "move_limit": spec.move_limit,
+        "goals": goals,
+    })))
+}
+
+#[derive(Debug, Deserialize)]
+pub struct MoveDto {
+    pub ax: u32,
+    pub ay: u32,
+    pub bx: u32,
+    pub by: u32,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct CompletePuzzleRequest {
+    pub session_id: Uuid,
+    pub moves: Vec<MoveDto>,
+}
+
+#[derive(sqlx::FromRow)]
+struct SessionRow {
+    id: Uuid,
+    level: i32,
+    seed: i64,
+    goals: SqlxJson<Vec<Goal>>,
+    move_limit: i32,
+    consumed: bool,
+    created_at: DateTime<Utc>,
 }
 
 pub async fn complete(
@@ -39,27 +111,66 @@ pub async fn complete(
     State(state): State<AppState>,
     Json(req): Json<CompletePuzzleRequest>,
 ) -> Result<Json<Value>, ApiError> {
-    if !(1..=3).contains(&req.stars) {
-        return Err(ApiError::BadRequest("зірок має бути від 1 до 3".into()));
-    }
-    if req.level < 1 {
-        return Err(ApiError::BadRequest("некоректний номер рівня".into()));
-    }
-
     let mut tx = state.pool.begin().await?;
-    let player = lock_player(&mut tx, auth.player_id).await?;
 
-    if req.level > player.puzzle_level + 1 {
-        return Err(ApiError::BadRequest(format!(
-            "спочатку пройдіть рівень {}",
-            player.puzzle_level + 1
-        )));
+    let session = sqlx::query_as::<_, SessionRow>(
+        "SELECT id, level, seed, goals, move_limit, consumed, created_at
+         FROM puzzle_sessions WHERE id = $1 AND player_id = $2 FOR UPDATE",
+    )
+    .bind(req.session_id)
+    .bind(auth.player_id)
+    .fetch_optional(&mut *tx)
+    .await?;
+
+    let Some(session) = session else {
+        return Err(ApiError::BadRequest("сесію не знайдено".into()));
+    };
+    if session.consumed {
+        return Err(ApiError::BadRequest("цю партію вже завершено".into()));
     }
-    let is_first_completion = req.level == player.puzzle_level + 1;
+    if Utc::now() - session.created_at > Duration::seconds(state.config.puzzles.session_ttl_secs) {
+        return Err(ApiError::BadRequest("сесію прострочено".into()));
+    }
+
+    sqlx::query("UPDATE puzzle_sessions SET consumed = TRUE WHERE id = $1")
+        .bind(session.id)
+        .execute(&mut *tx)
+        .await?;
+
+    let moves: Vec<SwapMove> = req
+        .moves
+        .iter()
+        .map(|m| SwapMove { ax: m.ax, ay: m.ay, bx: m.bx, by: m.by })
+        .collect();
+    let outcome = puzzle_engine::replay(
+        &state.config,
+        session.seed as u64,
+        &session.goals.0,
+        session.move_limit as u32,
+        &moves,
+    )
+    .map_err(|e| ApiError::BadRequest(e.into()))?;
+
+    if !outcome.won {
+        tx.commit().await?;
+        let player = fetch_player(&state.pool, auth.player_id).await?;
+        return Ok(Json(json!({
+            "won": false,
+            "player": player,
+            "level": session.level,
+            "stars": 0,
+            "is_first_completion": false,
+            "coins_gained": 0,
+            "drops": [],
+        })));
+    }
+
+    let player = lock_player(&mut tx, auth.player_id).await?;
+    let is_first_completion = session.level == player.puzzle_level + 1;
 
     let full_coins = state
         .config
-        .puzzle_coins(req.level as u32, req.stars)
+        .puzzle_coins(session.level as u32, outcome.stars)
         .ok_or_else(|| ApiError::Internal(anyhow::anyhow!("формула нагороди без множника зірок")))?;
     let coins_gained = if is_first_completion {
         full_coins
@@ -70,7 +181,7 @@ pub async fn complete(
     let mut seed_drops: Vec<(String, i64)> = Vec::new();
     let mut parts_gained: i64 = 0;
     if is_first_completion {
-        if let Some(table) = state.config.drop_table_for(req.level as u32) {
+        if let Some(table) = state.config.drop_table_for(session.level as u32) {
             for drop in &table.drops {
                 if rand::random::<f64>() < drop.chance {
                     if drop.item == "parts" {
@@ -91,7 +202,7 @@ pub async fn complete(
     )
     .bind(coins_gained)
     .bind(parts_gained)
-    .bind(req.level)
+    .bind(session.level)
     .bind(auth.player_id)
     .execute(&mut *tx)
     .await?;
@@ -117,14 +228,15 @@ pub async fn complete(
         drops.push(json!({ "item": "parts", "amount": parts_gained }));
     }
     tracing::info!(
-        player_id = %auth.player_id, level = req.level, stars = req.stars,
+        player_id = %auth.player_id, level = session.level, stars = outcome.stars,
         coins_gained, is_first_completion, "головоломку пройдено"
     );
 
     Ok(Json(json!({
+        "won": true,
         "player": player,
-        "level": req.level,
-        "stars": req.stars,
+        "level": session.level,
+        "stars": outcome.stars,
         "is_first_completion": is_first_completion,
         "coins_gained": coins_gained,
         "drops": drops,
