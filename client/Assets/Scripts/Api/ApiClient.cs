@@ -57,17 +57,17 @@ namespace FarmGame.Api
         public Awaitable<FarmResponse> GetFarm() =>
             Send<FarmResponse>("GET", "/v1/farm");
 
-        public Awaitable<PlantResponse> Plant(int plotIndex, string cropId) =>
-            Send<PlantResponse>("POST", "/v1/farm/plant", new { plot_index = plotIndex, crop_id = cropId });
+        public Awaitable<PlantResponse> Plant(string fieldId, int bedIndex) =>
+            Send<PlantResponse>("POST", "/v1/farm/plant", new { field_id = fieldId, bed_index = bedIndex });
 
-        public Awaitable<HarvestResponse> Harvest(int plotIndex) =>
-            Send<HarvestResponse>("POST", "/v1/farm/harvest", new { plot_index = plotIndex });
+        public Awaitable<HarvestResponse> Harvest(string fieldId, int bedIndex) =>
+            Send<HarvestResponse>("POST", "/v1/farm/harvest", new { field_id = fieldId, bed_index = bedIndex });
 
         public Awaitable<SellResponse> Sell(string itemId, long amount) =>
             Send<SellResponse>("POST", "/v1/sell", new { item_id = itemId, amount });
 
-        public Awaitable<BuyPlotResponse> BuyPlot() =>
-            Send<BuyPlotResponse>("POST", "/v1/farm/plots/buy");
+        public Awaitable<BuyFieldResponse> BuyField(string fieldId) =>
+            Send<BuyFieldResponse>("POST", "/v1/fields/buy", new { field_id = fieldId });
 
         // ---------- Машини і крафт ----------
 
@@ -122,6 +122,9 @@ namespace FarmGame.Api
 
         public Awaitable<FairResponse> GetFair() =>
             Send<FairResponse>("GET", "/v1/fair");
+
+        public Awaitable<ClaimResponse> FairClaim(long period) =>
+            Send<ClaimResponse>("POST", "/v1/fair/claim", new { period });
 
         // ---------- Транспорт ----------
 

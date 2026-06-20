@@ -157,6 +157,22 @@ pub struct TrendsFile {
 }
 
 #[derive(Debug, Serialize, Deserialize)]
+pub struct Field {
+    pub id: String,
+    pub name_uk: String,
+    pub crop_id: String,
+    pub map_uv: [f64; 2],
+    pub beds: u32,
+    pub unlock_cost_coins: u64,
+    pub unlock_company_level: u32,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+pub struct FieldsFile {
+    pub fields: Vec<Field>,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
 pub struct Region {
     pub id: String,
     pub name_uk: String,
@@ -205,17 +221,25 @@ pub struct RecipeFile {
 }
 
 #[derive(Debug, Serialize, Deserialize)]
+pub struct BrandFile {
+    pub rename_cost_leaves: u64,
+    pub rename_cooldown_days: u32,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
 pub struct GameConfig {
     pub crops: CropsFile,
     pub products: ProductsFile,
     pub machines: MachinesFile,
     pub progression: ProgressionFile,
+    pub fields: FieldsFile,
     pub puzzles: PuzzlesFile,
     pub fruit_ninja: FruitNinjaFile,
     pub recipe: RecipeFile,
     pub trends: TrendsFile,
     pub regions: RegionsFile,
     pub fairs: FairsFile,
+    pub brand: BrandFile,
 }
 
 fn load_file<T: for<'de> Deserialize<'de>>(dir: &Path, name: &str) -> Result<T> {
@@ -281,6 +305,10 @@ impl GameConfig {
         self.fairs.reward_tiers.iter().filter(|t| t.min_points <= points).last()
     }
 
+    pub fn field(&self, id: &str) -> Option<&Field> {
+        self.fields.fields.iter().find(|f| f.id == id)
+    }
+
     pub fn region(&self, id: &str) -> Option<&Region> {
         self.regions.regions.iter().find(|r| r.id == id)
     }
@@ -326,12 +354,14 @@ impl GameConfig {
             products: load_file(dir, "products.json")?,
             machines: load_file(dir, "machines.json")?,
             progression: load_file(dir, "progression.json")?,
+            fields: load_file(dir, "fields.json")?,
             puzzles: load_file(dir, "puzzles.json")?,
             fruit_ninja: load_file(dir, "fruit_ninja.json")?,
             recipe: load_file(dir, "recipe.json")?,
             trends: load_file(dir, "trends.json")?,
             regions: load_file(dir, "regions.json")?,
             fairs: load_file(dir, "fairs.json")?,
+            brand: load_file(dir, "brand.json")?,
         };
         config.validate()?;
         Ok(config)
@@ -459,6 +489,10 @@ impl GameConfig {
             bail!("premium_price_multiplier має бути > 1.0");
         }
 
+        if self.brand.rename_cooldown_days == 0 {
+            bail!("brand.rename_cooldown_days має бути >= 1");
+        }
+
         if self.fairs.cycle_days == 0 {
             bail!("fairs.cycle_days має бути >= 1");
         }
@@ -473,6 +507,18 @@ impl GameConfig {
                 }
             }
             prev_points = Some(tier.min_points);
+        }
+
+        if !self.fields.fields.iter().any(|f| f.unlock_cost_coins == 0) {
+            bail!("потрібне хоча б одне стартове поле з unlock_cost_coins = 0");
+        }
+        for field in &self.fields.fields {
+            if self.crop(&field.crop_id).is_none() {
+                bail!("поле '{}' посилається на неіснуючу культуру '{}'", field.id, field.crop_id);
+            }
+            if field.beds == 0 {
+                bail!("поле '{}' має мати хоча б одну грядку (beds >= 1)", field.id);
+            }
         }
 
         if !self.regions.regions.iter().any(|r| r.unlock_cost_leaves == 0) {

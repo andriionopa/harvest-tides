@@ -20,5 +20,11 @@ EditorBuildSettings:
   - enabled: 1
     path: Assets/Storage.unity
     guid: 8c1b84d3de5d412f805b00449ce7f8eb
+  - enabled: 1
+    path: Assets/Fair.unity
+    guid: 7d2e9a4f1c6b48d3a0e5f8b7c2d14e69
+  - enabled: 1
+    path: Assets/Farm.unity
+    guid: 3f7a1c9b2d8e4f15a6b0c3d9e8f12a47
   m_configObjects:
     com.unity.dt.app-ui: {fileID: 11400000, guid: 1b1c20d82303e4b5781c3ef50ac1449f, type: 2}

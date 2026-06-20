@@ -1,0 +1,40 @@
+{
+  "fields": [
+    {
+      "id": "home_tomato",
+      "name_uk": "Томатне поле",
+      "crop_id": "tomato",
+      "map_uv": [0.346, 0.726],
+      "beds": 6,
+      "unlock_cost_coins": 0,
+      "unlock_company_level": 1
+    },
+    {
+      "id": "tomato_field_2",
+      "name_uk": "Томатне поле біля комори",
+      "crop_id": "tomato",
+      "map_uv": [0.147, 0.589],
+      "beds": 6,
+      "unlock_cost_coins": 50,
+      "unlock_company_level": 1
+    },
+    {
+      "id": "apple_orchard_1",
+      "name_uk": "Яблуневий сад",
+      "crop_id": "apple",
+      "map_uv": [0.215, 0.367],
+      "beds": 6,
+      "unlock_cost_coins": 100,
+      "unlock_company_level": 2
+    },
+    {
+      "id": "apple_orchard_2",
+      "name_uk": "Великий сад",
+      "crop_id": "apple",
+      "map_uv": [0.284, 0.249],
+      "beds": 6,
+      "unlock_cost_coins": 150,
+      "unlock_company_level": 2
+    }
+  ]
+}

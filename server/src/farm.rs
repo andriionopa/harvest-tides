@@ -3,7 +3,7 @@ use std::collections::HashMap;
 use axum::extract::State;
 use axum::Json;
 use chrono::{DateTime, Duration, Utc};
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 use serde_json::{json, Value};
 use sqlx::{Postgres, Transaction};
 use uuid::Uuid;
@@ -13,9 +13,10 @@ use crate::error::ApiError;
 use crate::player::{fetch_player, Player};
 use crate::state::AppState;
 
-#[derive(Debug, Serialize, sqlx::FromRow)]
+#[derive(Debug, sqlx::FromRow)]
 struct Planting {
-    plot_index: i32,
+    field_id: String,
+    bed_index: i32,
     crop_id: String,
     planted_at: DateTime<Utc>,
 }
@@ -25,7 +26,7 @@ pub async fn lock_player(
     player_id: Uuid,
 ) -> Result<Player, ApiError> {
     let player = sqlx::query_as::<_, Player>(
-        "SELECT id, coins, leaves, lifetime_leaves, parts, plots_owned, company_level, puzzle_level, brand_name
+        "SELECT id, coins, leaves, lifetime_leaves, parts, plots_owned, company_level, puzzle_level, brand_name, brand_set_at
          FROM players WHERE id = $1 FOR UPDATE",
     )
     .bind(player_id)
@@ -41,11 +42,17 @@ pub async fn get_farm(
     let player = fetch_player(&state.pool, auth.player_id).await?;
 
     let plantings = sqlx::query_as::<_, Planting>(
-        "SELECT plot_index, crop_id, planted_at FROM plantings WHERE player_id = $1",
+        "SELECT field_id, bed_index, crop_id, planted_at FROM plantings WHERE player_id = $1",
     )
     .bind(auth.player_id)
     .fetch_all(&state.pool)
     .await?;
+
+    let owned_fields: Vec<String> =
+        sqlx::query_scalar("SELECT field_id FROM player_fields WHERE player_id = $1")
+            .bind(auth.player_id)
+            .fetch_all(&state.pool)
+            .await?;
 
     let inventory: Vec<(String, i64)> =
         sqlx::query_as("SELECT item_id, amount FROM inventory WHERE player_id = $1 AND amount > 0")
@@ -54,35 +61,82 @@ pub async fn get_farm(
             .await?;
 
     let now = Utc::now();
-    let plots: Vec<Value> = (1..=player.plots_owned)
-        .map(|idx| match plantings.iter().find(|p| p.plot_index == idx) {
-            Some(p) => {
-                let grow_sec = state.config.crop(&p.crop_id).map_or(0, |c| c.grow_time_sec);
-                let ready_at = p.planted_at + Duration::seconds(grow_sec as i64);
-                json!({
-                    "plot_index": idx,
-                    "crop_id": p.crop_id,
-                    "planted_at": p.planted_at,
-                    "ready_at": ready_at,
-                    "is_ready": now >= ready_at,
-                    "seconds_remaining": (ready_at - now).num_seconds().max(0),
-                })
-            }
-            None => json!({ "plot_index": idx, "crop_id": null }),
+    let fields: Vec<Value> = state
+        .config
+        .fields
+        .fields
+        .iter()
+        .map(|f| {
+            let owned = f.unlock_cost_coins == 0 || owned_fields.contains(&f.id);
+            let beds: Vec<Value> = if owned {
+                (0..f.beds as i32)
+                    .map(|bed| match plantings
+                        .iter()
+                        .find(|p| p.field_id == f.id && p.bed_index == bed)
+                    {
+                        Some(p) => {
+                            let grow_sec =
+                                state.config.crop(&p.crop_id).map_or(0, |c| c.grow_time_sec);
+                            let ready_at = p.planted_at + Duration::seconds(grow_sec as i64);
+                            json!({
+                                "bed_index": bed,
+                                "crop_id": p.crop_id,
+                                "planted_at": p.planted_at,
+                                "ready_at": ready_at,
+                                "is_ready": now >= ready_at,
+                                "seconds_remaining": (ready_at - now).num_seconds().max(0),
+                            })
+                        }
+                        None => json!({ "bed_index": bed, "crop_id": null }),
+                    })
+                    .collect()
+            } else {
+                Vec::new()
+            };
+            json!({
+                "field_id": f.id,
+                "name_uk": f.name_uk,
+                "crop_id": f.crop_id,
+                "map_uv": f.map_uv,
+                "beds_total": f.beds,
+                "unlock_cost_coins": f.unlock_cost_coins,
+                "unlock_company_level": f.unlock_company_level,
+                "owned": owned,
+                "beds": beds,
+            })
         })
         .collect();
 
     Ok(Json(json!({
         "player": player,
-        "plots": plots,
+        "fields": fields,
         "inventory": inventory.into_iter().collect::<HashMap<_, _>>(),
     })))
 }
 
+async fn field_owned(
+    tx: &mut Transaction<'_, Postgres>,
+    config: &crate::config::GameConfig,
+    player_id: Uuid,
+    field_id: &str,
+) -> Result<bool, ApiError> {
+    let Some(field) = config.field(field_id) else { return Ok(false) };
+    if field.unlock_cost_coins == 0 {
+        return Ok(true);
+    }
+    let row: Option<i32> =
+        sqlx::query_scalar("SELECT 1 FROM player_fields WHERE player_id = $1 AND field_id = $2")
+            .bind(player_id)
+            .bind(field_id)
+            .fetch_optional(&mut **tx)
+            .await?;
+    Ok(row.is_some())
+}
+
 #[derive(Debug, Deserialize)]
 pub struct PlantRequest {
-    pub plot_index: i32,
-    pub crop_id: String,
+    pub field_id: String,
+    pub bed_index: i32,
 }
 
 pub async fn plant(
@@ -90,16 +144,23 @@ pub async fn plant(
     State(state): State<AppState>,
     Json(req): Json<PlantRequest>,
 ) -> Result<Json<Value>, ApiError> {
+    let field = state
+        .config
+        .field(&req.field_id)
+        .ok_or_else(|| ApiError::BadRequest(format!("невідоме поле '{}'", req.field_id)))?;
     let crop = state
         .config
-        .crop(&req.crop_id)
-        .ok_or_else(|| ApiError::BadRequest(format!("невідома культура '{}'", req.crop_id)))?;
+        .crop(&field.crop_id)
+        .ok_or_else(|| ApiError::BadRequest(format!("культуру '{}' вилучено", field.crop_id)))?;
 
     let mut tx = state.pool.begin().await?;
     let player = lock_player(&mut tx, auth.player_id).await?;
 
-    if req.plot_index < 1 || req.plot_index > player.plots_owned {
-        return Err(ApiError::BadRequest(format!("у вас немає ділянки №{}", req.plot_index)));
+    if !field_owned(&mut tx, &state.config, auth.player_id, &field.id).await? {
+        return Err(ApiError::BadRequest(format!("поле '{}' ще не куплене", field.name_uk)));
+    }
+    if req.bed_index < 0 || req.bed_index >= field.beds as i32 {
+        return Err(ApiError::BadRequest(format!("у полі '{}' немає такої грядки", field.name_uk)));
     }
     if crop.unlock_company_level as i32 > player.company_level {
         return Err(ApiError::BadRequest(format!(
@@ -137,16 +198,17 @@ pub async fn plant(
     }
 
     let inserted = sqlx::query(
-        "INSERT INTO plantings (player_id, plot_index, crop_id) VALUES ($1, $2, $3)
+        "INSERT INTO plantings (player_id, field_id, bed_index, crop_id) VALUES ($1, $2, $3, $4)
          ON CONFLICT DO NOTHING",
     )
     .bind(auth.player_id)
-    .bind(req.plot_index)
+    .bind(&field.id)
+    .bind(req.bed_index)
     .bind(&crop.id)
     .execute(&mut *tx)
     .await?;
     if inserted.rows_affected() == 0 {
-        return Err(ApiError::BadRequest(format!("ділянка №{} вже зайнята", req.plot_index)));
+        return Err(ApiError::BadRequest("ця грядка вже зайнята".into()));
     }
 
     sqlx::query("UPDATE players SET coins = coins - $1, updated_at = now() WHERE id = $2")
@@ -159,11 +221,12 @@ pub async fn plant(
 
     let player = fetch_player(&state.pool, auth.player_id).await?;
     let ready_at = Utc::now() + Duration::seconds(crop.grow_time_sec as i64);
-    tracing::info!(player_id = %auth.player_id, crop = %crop.id, plot = req.plot_index, "посаджено");
+    tracing::info!(player_id = %auth.player_id, crop = %crop.id, field = %field.id, bed = req.bed_index, "посаджено");
 
     Ok(Json(json!({
         "player": player,
-        "plot_index": req.plot_index,
+        "field_id": field.id,
+        "bed_index": req.bed_index,
         "crop_id": crop.id,
         "ready_at": ready_at,
         "grow_time_sec": crop.grow_time_sec,
@@ -173,7 +236,8 @@ pub async fn plant(
 
 #[derive(Debug, Deserialize)]
 pub struct HarvestRequest {
-    pub plot_index: i32,
+    pub field_id: String,
+    pub bed_index: i32,
 }
 
 pub async fn harvest(
@@ -185,14 +249,15 @@ pub async fn harvest(
     lock_player(&mut tx, auth.player_id).await?;
 
     let planting = sqlx::query_as::<_, Planting>(
-        "SELECT plot_index, crop_id, planted_at FROM plantings
-         WHERE player_id = $1 AND plot_index = $2",
+        "SELECT field_id, bed_index, crop_id, planted_at FROM plantings
+         WHERE player_id = $1 AND field_id = $2 AND bed_index = $3",
     )
     .bind(auth.player_id)
-    .bind(req.plot_index)
+    .bind(&req.field_id)
+    .bind(req.bed_index)
     .fetch_optional(&mut *tx)
     .await?
-    .ok_or_else(|| ApiError::BadRequest(format!("на ділянці №{} нічого не росте", req.plot_index)))?;
+    .ok_or_else(|| ApiError::BadRequest("на цій грядці нічого не росте".into()))?;
 
     let crop = state
         .config
@@ -209,9 +274,10 @@ pub async fn harvest(
         )));
     }
 
-    sqlx::query("DELETE FROM plantings WHERE player_id = $1 AND plot_index = $2")
+    sqlx::query("DELETE FROM plantings WHERE player_id = $1 AND field_id = $2 AND bed_index = $3")
         .bind(auth.player_id)
-        .bind(req.plot_index)
+        .bind(&req.field_id)
+        .bind(req.bed_index)
         .execute(&mut *tx)
         .await?;
 
@@ -230,7 +296,8 @@ pub async fn harvest(
     tracing::info!(player_id = %auth.player_id, crop = %crop.id, gained = crop.yield_amount, "зібрано врожай");
 
     Ok(Json(json!({
-        "plot_index": req.plot_index,
+        "field_id": req.field_id,
+        "bed_index": req.bed_index,
         "crop_id": crop.id,
         "gained": crop.yield_amount,
         "inventory_amount": new_amount,
@@ -344,42 +411,67 @@ pub async fn sell(
     })))
 }
 
-pub async fn buy_plot(
+#[derive(Debug, Deserialize)]
+pub struct BuyFieldRequest {
+    pub field_id: String,
+}
+
+pub async fn buy_field(
     auth: AuthPlayer,
     State(state): State<AppState>,
+    Json(req): Json<BuyFieldRequest>,
 ) -> Result<Json<Value>, ApiError> {
+    let field = state
+        .config
+        .field(&req.field_id)
+        .ok_or_else(|| ApiError::BadRequest(format!("невідоме поле '{}'", req.field_id)))?;
+    if field.unlock_cost_coins == 0 {
+        return Err(ApiError::BadRequest(format!("'{}' відкрите від початку", field.name_uk)));
+    }
+
     let mut tx = state.pool.begin().await?;
     let player = lock_player(&mut tx, auth.player_id).await?;
 
-    let next_index = player.plots_owned as u32 + 1;
-    let cost = state.config.plot_cost(next_index).ok_or_else(|| {
-        ApiError::BadRequest(format!("ділянки №{} не існує — це максимум", next_index))
-    })? as i64;
+    if field_owned(&mut tx, &state.config, auth.player_id, &field.id).await? {
+        return Err(ApiError::BadRequest(format!("'{}' вже куплене", field.name_uk)));
+    }
+    if (field.unlock_company_level as i32) > player.company_level {
+        return Err(ApiError::BadRequest(format!(
+            "'{}' відкривається на рівні компанії {}",
+            field.name_uk, field.unlock_company_level
+        )));
+    }
 
+    let cost = field.unlock_cost_coins as i64;
     if cost > player.coins {
         return Err(ApiError::BadRequest(format!(
-            "не вистачає монет: ділянка №{} коштує {}, у вас {}",
-            next_index, cost, player.coins
+            "не вистачає монет: '{}' коштує {}, у вас {}",
+            field.name_uk, cost, player.coins
         )));
     }
 
     sqlx::query(
-        "UPDATE players SET coins = coins - $1, plots_owned = plots_owned + 1, updated_at = now()
-         WHERE id = $2",
+        "INSERT INTO player_fields (player_id, field_id) VALUES ($1, $2) ON CONFLICT DO NOTHING",
     )
-    .bind(cost)
     .bind(auth.player_id)
+    .bind(&field.id)
     .execute(&mut *tx)
     .await?;
+
+    sqlx::query("UPDATE players SET coins = coins - $1, updated_at = now() WHERE id = $2")
+        .bind(cost)
+        .bind(auth.player_id)
+        .execute(&mut *tx)
+        .await?;
 
     tx.commit().await?;
 
     let player = fetch_player(&state.pool, auth.player_id).await?;
-    tracing::info!(player_id = %auth.player_id, plot = next_index, cost, "куплено ділянку");
+    tracing::info!(player_id = %auth.player_id, field = %field.id, cost, "куплено поле");
 
     Ok(Json(json!({
         "player": player,
-        "bought_plot_index": next_index,
+        "field_id": field.id,
         "cost_coins": cost,
     })))
 }

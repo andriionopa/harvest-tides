@@ -14,7 +14,7 @@ pub fn app(state: AppState) -> Router {
         .route("/v1/player/me", get(player::get_me))
         .route("/v1/player/brand", patch(player::set_brand))
         .route("/v1/farm", get(farm::get_farm))
-        .route("/v1/farm/plots/buy", post(farm::buy_plot))
+        .route("/v1/fields/buy", post(farm::buy_field))
         .route("/v1/farm/plant", post(farm::plant))
         .route("/v1/farm/harvest", post(farm::harvest))
         .route("/v1/sell", post(farm::sell))

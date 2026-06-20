@@ -48,9 +48,11 @@ namespace FarmGame.Farm
         private RectTransform _root;
         private RectTransform _content;
         private TextMeshProUGUI _emptyLabel;
+        private TextMeshProUGUI _status;
         private Image _suppliesTab;
         private Image _productsTab;
         private Tab _tab = Tab.Supplies;
+        private bool _selling;
 
         private void Start()
         {
@@ -103,6 +105,10 @@ namespace FarmGame.Farm
             _emptyLabel = Label(panel, "Empty", 28, new Color(1f, 1f, 1f, 0.6f), TextAlignmentOptions.Center);
             Place(_emptyLabel.rectTransform, 0f, 470f, 700f, 80f);
             _emptyLabel.text = "Порожньо";
+
+            _status = Label(panel, "Status", 26, new Color(0.6f, 0.95f, 0.55f), TextAlignmentOptions.Center);
+            Place(_status.rectTransform, 0f, panelH - 66f, panelW - 80f, 56f);
+            _status.text = "";
 
             BackButton();
             HighlightTabs();
@@ -182,11 +188,11 @@ namespace FarmGame.Farm
             var rows = 0;
             foreach (var crop in config.crops.crops)
                 if (inventory.TryGetValue(crop.id, out var raw) && raw > 0)
-                    AddRow(CropIcon(crop.id), crop.name_uk, raw, rows++);
+                    AddRow(CropIcon(crop.id), crop.name_uk, raw, rows++, crop.id);
 
             foreach (var crop in config.crops.crops)
                 if (inventory.TryGetValue("seed_" + crop.id, out var seeds) && seeds > 0)
-                    AddRow(CropIcon(crop.id), $"{crop.name_uk} — насіння", seeds, rows++);
+                    AddRow(CropIcon(crop.id), $"{crop.name_uk} — насіння", seeds, rows++, null);
 
             return rows;
         }
@@ -197,15 +203,16 @@ namespace FarmGame.Farm
             foreach (var product in config.products.products)
             {
                 if (inventory.TryGetValue(product.id, out var amount) && amount > 0)
-                    AddRow(ProductIcon(product.id, config), product.name_uk, amount, rows++);
+                    AddRow(ProductIcon(product.id, config), product.name_uk, amount, rows++, product.id);
                 if (inventory.TryGetValue("premium:" + product.id, out var premium) && premium > 0)
-                    AddRow(ProductIcon(product.id, config), $"{product.name_uk} ✦", premium, rows++);
+                    AddRow(ProductIcon(product.id, config), $"{product.name_uk} ✦", premium, rows++, "premium:" + product.id);
             }
             return rows;
         }
 
-        private void AddRow(Sprite icon, string name, long amount, int index)
+        private void AddRow(Sprite icon, string name, long amount, int index, string sellItemId)
         {
+            var hasButton = sellItemId != null;
             var rowGo = new GameObject("Row", typeof(RectTransform), typeof(Image), typeof(LayoutElement));
             rowGo.transform.SetParent(_content, false);
             rowGo.GetComponent<Image>().sprite = White;
@@ -222,14 +229,14 @@ namespace FarmGame.Farm
             iconRt.anchorMax = new Vector2(0f, 0.5f);
             iconRt.pivot = new Vector2(0f, 0.5f);
             iconRt.sizeDelta = new Vector2(80f, 80f);
-            iconRt.anchoredPosition = new Vector2(22f, 0f);
+            iconRt.anchoredPosition = new Vector2(48f, 0f);
 
             var nameText = Label((RectTransform)rowGo.transform, "Name", 28, Color.white, TextAlignmentOptions.Left);
             var nameRt = nameText.rectTransform;
             nameRt.anchorMin = new Vector2(0f, 0f);
             nameRt.anchorMax = new Vector2(1f, 1f);
-            nameRt.offsetMin = new Vector2(128f, 0f);
-            nameRt.offsetMax = new Vector2(-250f, 0f);
+            nameRt.offsetMin = new Vector2(154f, 0f);
+            nameRt.offsetMax = new Vector2(hasButton ? -380f : -250f, 0f);
             nameText.text = name;
 
             var amountText = Label((RectTransform)rowGo.transform, "Amount", 30, new Color(1f, 0.85f, 0.4f), TextAlignmentOptions.Right);
@@ -237,9 +244,82 @@ namespace FarmGame.Farm
             amtRt.anchorMin = new Vector2(1f, 0f);
             amtRt.anchorMax = new Vector2(1f, 1f);
             amtRt.pivot = new Vector2(1f, 0.5f);
-            amtRt.sizeDelta = new Vector2(230f, 0f);
-            amtRt.anchoredPosition = new Vector2(-44f, 0f);
+            amtRt.sizeDelta = new Vector2(hasButton ? 150f : 230f, 0f);
+            amtRt.anchoredPosition = new Vector2(hasButton ? -216f : -44f, 0f);
             amountText.text = amount.ToString();
+
+            if (hasButton)
+                SellButton((RectTransform)rowGo.transform, sellItemId, amount);
+        }
+
+        private void SellButton(RectTransform row, string itemId, long amount)
+        {
+            var go = new GameObject("Sell", typeof(RectTransform), typeof(Image), typeof(Button));
+            go.transform.SetParent(row, false);
+            var image = go.GetComponent<Image>();
+            image.sprite = White;
+            image.color = new Color(0.20f, 0.55f, 0.24f, 1f);
+            var rt = (RectTransform)go.transform;
+            rt.anchorMin = new Vector2(1f, 0.5f);
+            rt.anchorMax = new Vector2(1f, 0.5f);
+            rt.pivot = new Vector2(1f, 0.5f);
+            rt.sizeDelta = new Vector2(176f, 86f);
+            rt.anchoredPosition = new Vector2(-24f, 0f);
+            go.GetComponent<Button>().onClick.AddListener(() => Sell(itemId, amount));
+
+            var label = Label(rt, "Text", 25, Color.white, TextAlignmentOptions.Center);
+            Stretch(label.rectTransform);
+            var (coins, leaves) = SellReward(itemId, amount);
+            label.text = leaves > 0
+                ? $"Продати\n<size=18><color=#FFD96B>{coins}</color> <color=#B6EE9A>+{leaves}🍃</color></size>"
+                : $"Продати\n<size=18><color=#FFD96B>{coins}</color></size>";
+        }
+
+        private static (long coins, long leaves) SellReward(string itemId, long amount)
+        {
+            var config = Session.Config;
+            if (config == null) return (0, 0);
+
+            var crop = config.FindCrop(itemId);
+            if (crop != null) return (crop.raw_sell_price_coins * amount, 0);
+
+            var premium = itemId.StartsWith("premium:");
+            var productId = premium ? itemId.Substring("premium:".Length) : itemId;
+            var product = config.FindProduct(productId);
+            if (product == null) return (0, 0);
+
+            var unit = premium
+                ? (long)System.Math.Floor(product.sell_price_coins * config.products.premium_price_multiplier)
+                : product.sell_price_coins;
+            return (unit * amount, product.reputation_leaves * amount);
+        }
+
+        private async void Sell(string itemId, long amount)
+        {
+            if (_selling || amount <= 0) return;
+            _selling = true;
+            try
+            {
+                var result = await Session.Api.Sell(itemId, amount);
+                if (GameBootstrap.Instance != null) await GameBootstrap.Instance.RefreshFarm();
+                var msg = $"+{result.coins_gained} монет";
+                if (result.leaves_gained > 0) msg += $"   +{result.leaves_gained} 🍃";
+                SetStatus(msg, true);
+            }
+            catch (ApiException e) { SetStatus("✖ " + e.Message, false); }
+            catch (System.Exception e) { SetStatus("✖ " + e.Message, false); }
+            finally
+            {
+                _selling = false;
+                if (this != null) Populate();
+            }
+        }
+
+        private void SetStatus(string message, bool ok)
+        {
+            if (_status == null) return;
+            _status.color = ok ? new Color(0.6f, 0.95f, 0.55f) : new Color(1f, 0.55f, 0.45f);
+            _status.text = message;
         }
 
         private Sprite CropIcon(string cropId) =>

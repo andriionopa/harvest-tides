@@ -30,6 +30,37 @@ namespace FarmGame.Farm
             }
         }
 
+        private static Sprite _rounded;
+        private static Sprite Rounded
+        {
+            get
+            {
+                if (_rounded != null) return _rounded;
+                const int size = 64;
+                const float radius = 24f;
+                var tex = new Texture2D(size, size, TextureFormat.RGBA32, false)
+                {
+                    hideFlags = HideFlags.HideAndDontSave,
+                    wrapMode = TextureWrapMode.Clamp,
+                };
+                var pixels = new Color32[size * size];
+                for (var y = 0; y < size; y++)
+                for (var x = 0; x < size; x++)
+                {
+                    var cx = Mathf.Clamp(x, radius, size - 1 - radius);
+                    var cy = Mathf.Clamp(y, radius, size - 1 - radius);
+                    var dist = Mathf.Sqrt((x - cx) * (x - cx) + (y - cy) * (y - cy));
+                    var alpha = Mathf.Clamp01(radius - dist + 0.5f);
+                    pixels[y * size + x] = new Color32(255, 255, 255, (byte)(alpha * 255f));
+                }
+                tex.SetPixels32(pixels);
+                tex.Apply();
+                _rounded = Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f),
+                    100f, 0, SpriteMeshType.FullRect, new Vector4(radius, radius, radius, radius));
+                return _rounded;
+            }
+        }
+
         private RectTransform _root;
         private TextMeshProUGUI _levelText;
         private TextMeshProUGUI _xpText;
@@ -39,6 +70,13 @@ namespace FarmGame.Farm
         private RectTransform _xpFill;
         private float _xpFillMaxWidth;
         private GameObject _tasksScreen;
+        private TextMeshProUGUI _brandText;
+        private GameObject _brandPopup;
+        private TMP_InputField _brandInput;
+        private TextMeshProUGUI _brandStatus;
+        private TextMeshProUGUI _brandTitle;
+        private TextMeshProUGUI _brandNote;
+        private TextMeshProUGUI _brandSaveLabel;
 
         private void Start()
         {
@@ -55,6 +93,9 @@ namespace FarmGame.Farm
             _leafText.text = Format(player.leaves);
             _gemText.text = Format(player.parts);
             _levelText.text = player.company_level.ToString();
+
+            if (_brandText != null)
+                _brandText.text = string.IsNullOrEmpty(player.brand_name) ? "Назвати бренд" : player.brand_name;
 
             var (current, next, fraction) = XpProgress(player);
             _xpText.text = next > 0 ? $"{Format(current)} / {Format(next)}" : "MAX";
@@ -86,6 +127,7 @@ namespace FarmGame.Farm
             BuildLeftButton("btn_rating", "Рейтинг", 810f, () => Debug.Log("[Farm] Рейтинг: скоро (топ за листям — фіча на бекенді)"));
 
             AddImage("avatar", 20f, 16f, 88f);
+            BuildBrandBadge();
 
             var levelBar = AddImage("levelbar", 20f, 112f, 0f, 64f);
             var lbW = levelBar.rectTransform.sizeDelta.x;
@@ -108,6 +150,227 @@ namespace FarmGame.Farm
         private void OnTasks()
         {
             ShowTasksScreen();
+        }
+
+        private void BuildBrandBadge()
+        {
+            const float x = 122f, y = 34f, w = 300f, h = 50f;
+
+            AddRounded("brand_frame", new Color(0.85f, 0.58f, 0.22f, 0.98f), x - 4f, y - 4f, w + 8f, h + 8f, false);
+
+            var go = new GameObject("brand_badge", typeof(RectTransform), typeof(Image), typeof(Button));
+            go.transform.SetParent(_root, false);
+            var image = go.GetComponent<Image>();
+            image.sprite = Rounded;
+            image.type = Image.Type.Sliced;
+            image.color = new Color(0.15f, 0.10f, 0.06f, 0.97f);
+            image.raycastTarget = true;
+            Place(image.rectTransform, x, y, w, h);
+            go.GetComponent<Button>().onClick.AddListener(ShowBrandPopup);
+
+            _brandText = Label("brand_text", 25, new Color(1f, 0.91f, 0.66f), true);
+            _brandText.transform.SetParent(go.transform, false);
+            _brandText.alignment = TextAlignmentOptions.Center;
+            _brandText.fontStyle = FontStyles.Bold;
+            _brandText.enableAutoSizing = true;
+            _brandText.fontSizeMin = 15f;
+            _brandText.fontSizeMax = 27f;
+            _brandText.overflowMode = TextOverflowModes.Ellipsis;
+            StretchInset(_brandText.rectTransform, 24f, 6f, 24f, 4f);
+            _brandText.text = "Назвати бренд";
+        }
+
+        private Image AddRounded(string name, Color color, float x, float y, float w, float h, bool raycast)
+        {
+            var go = new GameObject(name, typeof(RectTransform), typeof(Image));
+            go.transform.SetParent(_root, false);
+            var image = go.GetComponent<Image>();
+            image.sprite = Rounded;
+            image.type = Image.Type.Sliced;
+            image.color = color;
+            image.raycastTarget = raycast;
+            Place(image.rectTransform, x, y, w, h);
+            return image;
+        }
+
+        private void ShowBrandPopup()
+        {
+            if (_brandPopup != null)
+            {
+                _brandPopup.SetActive(true);
+                _brandPopup.transform.SetAsLastSibling();
+                _brandInput.text = Session.Player?.brand_name ?? "";
+                _brandStatus.text = "";
+                RefreshBrandPopupTexts();
+                return;
+            }
+
+            _brandPopup = new GameObject("BrandPopup", typeof(RectTransform), typeof(Image));
+            _brandPopup.transform.SetParent(_root, false);
+            _brandPopup.transform.SetAsLastSibling();
+            var dim = _brandPopup.GetComponent<Image>();
+            dim.sprite = White;
+            dim.color = new Color(0f, 0f, 0f, 0.6f);
+            dim.raycastTarget = true;
+            Stretch(_brandPopup.GetComponent<RectTransform>());
+
+            CenteredBox(_brandPopup.transform, new Color(0.50f, 0.33f, 0.16f, 1f), 784f, 474f);
+            var panel = CenteredBox(_brandPopup.transform, new Color(0.13f, 0.10f, 0.07f, 0.98f), 770f, 460f);
+
+            _brandTitle = Label("BrandTitle", 38, new Color(1f, 0.93f, 0.78f), false);
+            _brandTitle.transform.SetParent(panel, false);
+            CenterPlace(_brandTitle.rectTransform, 0f, 162f, 720f, 70f);
+
+            _brandNote = Label("BrandNote", 23, new Color(0.86f, 0.78f, 0.62f), false);
+            _brandNote.transform.SetParent(panel, false);
+            _brandNote.textWrappingMode = TextWrappingModes.Normal;
+            CenterPlace(_brandNote.rectTransform, 0f, 104f, 690f, 56f);
+
+            _brandInput = BuildBrandInput(panel);
+
+            _brandStatus = Label("BrandStatus", 24, new Color(1f, 0.55f, 0.45f), false);
+            _brandStatus.transform.SetParent(panel, false);
+            CenterPlace(_brandStatus.rectTransform, 0f, -56f, 700f, 50f);
+            _brandStatus.text = "";
+
+            var saveGo = PopupButton(panel, "Зберегти", new Color(0.20f, 0.55f, 0.24f, 1f), -180f, -156f, SaveBrand);
+            _brandSaveLabel = saveGo.GetComponentInChildren<TextMeshProUGUI>();
+            PopupButton(panel, "Скасувати", new Color(0.40f, 0.28f, 0.18f, 1f), 180f, -156f,
+                () => _brandPopup.SetActive(false));
+
+            RefreshBrandPopupTexts();
+        }
+
+        private void RefreshBrandPopupTexts()
+        {
+            var hasBrand = !string.IsNullOrEmpty(Session.Player?.brand_name);
+            var cost = Session.Config?.brand?.rename_cost_leaves ?? 0;
+            var cooldownDays = Session.Config?.brand?.rename_cooldown_days ?? 14;
+            var daysLeft = BrandRenameDaysLeft(cooldownDays);
+
+            _brandTitle.text = hasBrand ? "Змінити бренд" : "Назви свій бренд";
+
+            if (!hasBrand)
+                _brandNote.text = "Назву бренду задають лише один раз — обери уважно.";
+            else if (daysLeft > 0)
+                _brandNote.text = $"Змінити можна через {daysLeft} дн. і коштує {cost} 🍃";
+            else
+                _brandNote.text = $"Зміна назви коштує {cost} 🍃 (раз на {cooldownDays} днів).";
+
+            if (_brandSaveLabel != null)
+                _brandSaveLabel.text = !hasBrand ? "Зберегти" : daysLeft > 0 ? "Заблоковано" : $"Змінити  {cost}🍃";
+        }
+
+        private static int BrandRenameDaysLeft(int cooldownDays)
+        {
+            var setAtRaw = Session.Player?.brand_set_at;
+            if (string.IsNullOrEmpty(setAtRaw)) return 0;
+            if (!DateTime.TryParse(setAtRaw, System.Globalization.CultureInfo.InvariantCulture,
+                    System.Globalization.DateTimeStyles.AdjustToUniversal | System.Globalization.DateTimeStyles.AssumeUniversal,
+                    out var setAt))
+                return 0;
+            var remaining = setAt.AddDays(cooldownDays) - DateTime.UtcNow;
+            return remaining.TotalSeconds > 0 ? (int)Math.Ceiling(remaining.TotalDays) : 0;
+        }
+
+        private TMP_InputField BuildBrandInput(Transform parent)
+        {
+            var go = new GameObject("BrandInput", typeof(RectTransform), typeof(Image), typeof(TMP_InputField));
+            go.transform.SetParent(parent, false);
+            var image = go.GetComponent<Image>();
+            image.sprite = White;
+            image.color = new Color(1f, 1f, 1f, 0.10f);
+            CenterPlace((RectTransform)go.transform, 0f, 36f, 620f, 88f);
+
+            var textArea = new GameObject("TextArea", typeof(RectTransform), typeof(RectMask2D));
+            textArea.transform.SetParent(go.transform, false);
+            var taRt = (RectTransform)textArea.transform;
+            taRt.anchorMin = Vector2.zero;
+            taRt.anchorMax = Vector2.one;
+            taRt.offsetMin = new Vector2(22f, 8f);
+            taRt.offsetMax = new Vector2(-22f, -8f);
+
+            var placeholder = Label("Placeholder", 28, new Color(1f, 1f, 1f, 0.4f), false);
+            placeholder.transform.SetParent(textArea.transform, false);
+            placeholder.alignment = TextAlignmentOptions.Left;
+            Stretch(placeholder.rectTransform);
+            placeholder.text = "Назва (3–24 символи)";
+
+            var text = Label("Text", 28, Color.white, false);
+            text.transform.SetParent(textArea.transform, false);
+            text.alignment = TextAlignmentOptions.Left;
+            Stretch(text.rectTransform);
+
+            var input = go.GetComponent<TMP_InputField>();
+            input.textViewport = taRt;
+            input.textComponent = text;
+            input.placeholder = placeholder;
+            input.fontAsset = TmpFont;
+            input.characterLimit = 24;
+            input.lineType = TMP_InputField.LineType.SingleLine;
+            input.text = Session.Player?.brand_name ?? "";
+            return input;
+        }
+
+        private GameObject PopupButton(Transform parent, string caption, Color color, float x, float y, Action onClick)
+        {
+            var go = new GameObject("btn_" + caption, typeof(RectTransform), typeof(Image), typeof(Button));
+            go.transform.SetParent(parent, false);
+            var image = go.GetComponent<Image>();
+            image.sprite = White;
+            image.color = color;
+            image.raycastTarget = true;
+            CenterPlace((RectTransform)go.transform, x, y, 300f, 84f);
+            go.GetComponent<Button>().onClick.AddListener(() => onClick());
+
+            var label = Label(caption + "_l", 28, Color.white, false);
+            label.transform.SetParent(go.transform, false);
+            Stretch(label.rectTransform);
+            label.text = caption;
+            return go;
+        }
+
+        private async void SaveBrand()
+        {
+            if (_brandInput == null) return;
+            var name = _brandInput.text.Trim();
+            if (name.Length < 3 || name.Length > 24)
+            {
+                _brandStatus.text = "Назва має бути від 3 до 24 символів";
+                return;
+            }
+            try
+            {
+                var player = await Session.Api.SetBrand(name);
+                Session.Player = player;
+                if (_brandPopup != null) _brandPopup.SetActive(false);
+            }
+            catch (ApiException e) { _brandStatus.text = e.Message; }
+            catch (Exception e) { _brandStatus.text = e.Message; }
+        }
+
+        private RectTransform CenteredBox(Transform parent, Color color, float w, float h)
+        {
+            var go = new GameObject("Box", typeof(RectTransform), typeof(Image));
+            go.transform.SetParent(parent, false);
+            var image = go.GetComponent<Image>();
+            image.sprite = White;
+            image.color = color;
+            image.raycastTarget = true;
+            var rt = (RectTransform)go.transform;
+            rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0.5f);
+            rt.pivot = new Vector2(0.5f, 0.5f);
+            rt.sizeDelta = new Vector2(w, h);
+            rt.anchoredPosition = Vector2.zero;
+            return rt;
+        }
+
+        private static void CenterPlace(RectTransform rt, float x, float y, float w, float h)
+        {
+            rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0.5f);
+            rt.pivot = new Vector2(0.5f, 0.5f);
+            rt.anchoredPosition = new Vector2(x, y);
+            rt.sizeDelta = new Vector2(w, h);
         }
 
         private void ShowTasksScreen()

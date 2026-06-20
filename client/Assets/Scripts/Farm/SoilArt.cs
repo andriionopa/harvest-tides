@@ -111,6 +111,80 @@ namespace FarmGame.Farm
             }
         }
 
+        public static Sprite CreateSeedlingSprite(bool treeCrop)
+        {
+            const int size = 192;
+            var tex = NewTransparent(size);
+            var pixels = tex.GetPixels();
+            var stemDark = new Color(0.18f, 0.34f, 0.10f);
+            var stemLight = new Color(0.40f, 0.68f, 0.22f);
+            var leafDark = new Color(0.20f, 0.42f, 0.12f);
+            var leafLight = new Color(0.50f, 0.78f, 0.25f);
+            var stemTop = treeCrop ? 0.72f : 0.58f;
+            var leaves = treeCrop
+                ? new[]
+                {
+                    new Leaf(0.50f, 0.42f, 150f, 0.23f, 0.072f),
+                    new Leaf(0.50f, 0.42f, 30f, 0.23f, 0.072f),
+                    new Leaf(0.50f, 0.57f, 90f, 0.18f, 0.060f),
+                }
+                : new[]
+                {
+                    new Leaf(0.50f, 0.31f, 154f, 0.22f, 0.075f),
+                    new Leaf(0.50f, 0.31f, 26f, 0.22f, 0.075f),
+                };
+
+            for (var y = 0; y < size; y++)
+            {
+                for (var x = 0; x < size; x++)
+                {
+                    var u = (float)x / size;
+                    var v = (float)y / size;
+                    var stemA = 0f;
+                    var stemColor = Color.clear;
+                    if (v >= 0.05f && v <= stemTop)
+                    {
+                        var halfWidth = Mathf.Lerp(0.024f, 0.010f, Mathf.InverseLerp(0.05f, stemTop, v));
+                        var across = Mathf.Abs(u - 0.5f) / halfWidth;
+                        if (across <= 1f)
+                        {
+                            stemA = Mathf.Clamp01((1f - across) / 0.24f);
+                            stemColor = Color.Lerp(stemLight, stemDark, across);
+                        }
+                    }
+
+                    var leafA = 0f;
+                    var leafColor = Color.clear;
+                    foreach (var leaf in leaves)
+                    {
+                        var dx = u - leaf.BaseX;
+                        var dy = v - leaf.BaseY;
+                        var t = dx * leaf.DirX + dy * leaf.DirY;
+                        if (t < 0f || t > leaf.Length) continue;
+                        var s = -dx * leaf.DirY + dy * leaf.DirX;
+                        var tNormalized = t / leaf.Length;
+                        var halfWidth = leaf.Width * Mathf.Sin(Mathf.PI * tNormalized);
+                        if (halfWidth <= 0.0001f || Mathf.Abs(s) > halfWidth) continue;
+
+                        var edge = Mathf.Clamp01((halfWidth - Mathf.Abs(s)) / (leaf.Width * 0.20f));
+                        if (edge <= leafA) continue;
+                        leafA = edge;
+                        leafColor = Color.Lerp(leafDark, leafLight, 1f - Mathf.Abs(s) / halfWidth);
+                    }
+
+                    var alpha = Mathf.Max(stemA, leafA);
+                    if (alpha <= 0f) continue;
+                    var color = Color.Lerp(stemColor, leafColor, leafA);
+                    color.a = alpha;
+                    pixels[y * size + x] = color;
+                }
+            }
+
+            tex.SetPixels(pixels);
+            tex.Apply();
+            return Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.06f), size);
+        }
+
         public static Sprite CreateBushSprite()
         {
             const int size = 256;
@@ -195,6 +269,79 @@ namespace FarmGame.Farm
             tex.SetPixels(pixels);
             tex.Apply();
             return Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.06f), size);
+        }
+
+        public static Sprite CreateTreeSprite()
+        {
+            const int size = 256;
+            var tex = NewTransparent(size);
+            var pixels = tex.GetPixels();
+
+            var trunkDark = new Color(0.30f, 0.18f, 0.08f);
+            var trunkLight = new Color(0.48f, 0.31f, 0.16f);
+            var leafDark = new Color(0.13f, 0.34f, 0.13f);
+            var leafLight = new Color(0.42f, 0.68f, 0.27f);
+
+            var canopies = new[]
+            {
+                new Vector3(0.50f, 0.68f, 0.27f),
+                new Vector3(0.34f, 0.58f, 0.20f),
+                new Vector3(0.66f, 0.58f, 0.20f),
+                new Vector3(0.50f, 0.50f, 0.22f),
+            };
+
+            for (var y = 0; y < size; y++)
+            {
+                for (var x = 0; x < size; x++)
+                {
+                    var u = (float)x / size;
+                    var v = (float)y / size;
+
+                    var a = 0f;
+                    var col = Color.clear;
+
+                    if (v <= 0.5f)
+                    {
+                        var halfW = Mathf.Lerp(0.055f, 0.030f, v / 0.5f);
+                        var across = Mathf.Abs(u - 0.5f) / halfW;
+                        if (across <= 1f)
+                        {
+                            a = Mathf.Clamp01((1f - across) / 0.3f);
+                            col = Color.Lerp(trunkLight, trunkDark, across);
+                        }
+                    }
+
+                    var leafA = 0f;
+                    var leafCol = Color.clear;
+                    foreach (var c in canopies)
+                    {
+                        var dx = u - c.x;
+                        var dy = v - c.y;
+                        var d = Mathf.Sqrt(dx * dx + dy * dy) / c.z;
+                        if (d >= 1f) continue;
+                        var edge = Mathf.Clamp01((1f - d) / 0.18f);
+                        if (edge <= leafA) continue;
+                        var noise = Perlin(x, y, 0.08f, 3f);
+                        var shade = Mathf.Clamp01(0.45f + (1f - d) * 0.4f + (noise - 0.5f) * 0.35f);
+                        leafA = edge;
+                        leafCol = Color.Lerp(leafDark, leafLight, shade);
+                    }
+
+                    if (leafA > 0f)
+                    {
+                        col = leafCol;
+                        a = Mathf.Max(a, leafA);
+                    }
+
+                    if (a <= 0f) continue;
+                    col.a = a;
+                    pixels[y * size + x] = col;
+                }
+            }
+
+            tex.SetPixels(pixels);
+            tex.Apply();
+            return Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.04f), size);
         }
 
         private static float Perlin(int x, int y, float freq, float seed) =>

@@ -18,8 +18,15 @@ namespace FarmGame.Farm
         [SerializeField] private Rect fieldZone = new(0.307f, 0.665f, 0.144f, 0.117f);
         [SerializeField] private string storageSceneName = "Storage";
         [SerializeField] private Rect storageZone = new(0.188f, 0.442f, 0.088f, 0.122f);
+        [SerializeField] private string fairSceneName = "Fair";
+        [SerializeField] private Rect fairZone = new(0.585f, 0.262f, 0.160f, 0.150f);
+        [SerializeField] private string farmSceneName = "Farm";
+        [SerializeField] private Rect farmZone = new(0.06f, 0.50f, 0.22f, 0.22f);
+        [SerializeField] private Vector2 farmCenterUv = new(0.105f, 0.586f);
+        [SerializeField] private float farmTapRadiusUv = 0.085f;
 
         private Camera _camera;
+        private MapCrops _crops;
         private MeshCollider _collider;
         private float _mapWidth = 1f;
         private float _mapHeight = 1f;
@@ -51,8 +58,8 @@ namespace FarmGame.Farm
         {
             var go = new GameObject("MapCrops");
             go.transform.SetParent(transform, false);
-            var crops = go.AddComponent<MapCrops>();
-            crops.Configure(fieldZone, _mapWidth, _mapHeight);
+            _crops = go.AddComponent<MapCrops>();
+            _crops.Configure(_mapWidth, _mapHeight);
         }
 
         private void BuildMapQuad(Texture2D texture)
@@ -174,10 +181,20 @@ namespace FarmGame.Farm
 
             var uv = hit.textureCoord;
             Debug.Log($"[Map] tap UV = ({uv.x:F3}, {uv.y:F3})");
-            if (fieldZone.Contains(uv)) SceneManager.LoadScene(fieldSceneName);
+            if (_crops != null && _crops.HandleTap(uv)) return;
+            if (fieldZone.Contains(uv))
+            {
+                FieldView.TargetFieldId = null;
+                SceneManager.LoadScene(fieldSceneName);
+            }
             else if (saucerZone.Contains(uv)) SceneManager.LoadScene(saucerSceneName);
             else if (storageZone.Contains(uv)) SceneManager.LoadScene(storageSceneName);
+            else if (fairZone.Contains(uv)) SceneManager.LoadScene(fairSceneName);
+            else if (IsFarmTap(uv)) SceneManager.LoadScene(farmSceneName);
         }
+
+        private bool IsFarmTap(Vector2 uv) =>
+            farmZone.Contains(uv) || Vector2.Distance(uv, farmCenterUv) <= farmTapRadiusUv;
 
         private void HandlePinch()
         {

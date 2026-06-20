@@ -18,6 +18,7 @@ namespace FarmGame.Api
         public int company_level;
         public int puzzle_level;
         public string brand_name;
+        public string brand_set_at;
     }
 
     [Serializable]
@@ -157,6 +158,7 @@ namespace FarmGame.Api
         public TrendsSection trends;
         public RegionsSection regions;
         public FairsSection fairs;
+        public BrandSection brand;
 
         [Serializable]
         public class CropsSection { public List<Crop> crops; }
@@ -204,6 +206,13 @@ namespace FarmGame.Api
             public List<RewardTier> reward_tiers;
         }
 
+        [Serializable]
+        public class BrandSection
+        {
+            public long rename_cost_leaves;
+            public int rename_cooldown_days;
+        }
+
         public Crop FindCrop(string id) => crops.crops.Find(c => c.id == id);
         public Product FindProduct(string id) => products.products.Find(p => p.id == id);
         public Machine FindMachine(string id) => machines.machines.Find(m => m.id == id);
@@ -225,9 +234,9 @@ namespace FarmGame.Api
     // ---------- Ферма ----------
 
     [Serializable]
-    public class PlotView
+    public class BedView
     {
-        public int plot_index;
+        public int bed_index;
         public string crop_id;
         public string planted_at;
         public string ready_at;
@@ -236,10 +245,24 @@ namespace FarmGame.Api
     }
 
     [Serializable]
+    public class FieldState
+    {
+        public string field_id;
+        public string name_uk;
+        public string crop_id;
+        public float[] map_uv;
+        public int beds_total;
+        public long unlock_cost_coins;
+        public int unlock_company_level;
+        public bool owned;
+        public List<BedView> beds;
+    }
+
+    [Serializable]
     public class FarmResponse
     {
         public PlayerState player;
-        public List<PlotView> plots;
+        public List<FieldState> fields;
         public Dictionary<string, long> inventory;
     }
 
@@ -247,7 +270,8 @@ namespace FarmGame.Api
     public class PlantResponse
     {
         public PlayerState player;
-        public int plot_index;
+        public string field_id;
+        public int bed_index;
         public string crop_id;
         public string ready_at;
         public long grow_time_sec;
@@ -257,7 +281,8 @@ namespace FarmGame.Api
     [Serializable]
     public class HarvestResponse
     {
-        public int plot_index;
+        public string field_id;
+        public int bed_index;
         public string crop_id;
         public int gained;
         public long inventory_amount;
@@ -277,10 +302,10 @@ namespace FarmGame.Api
     }
 
     [Serializable]
-    public class BuyPlotResponse
+    public class BuyFieldResponse
     {
         public PlayerState player;
-        public int bought_plot_index;
+        public string field_id;
         public long cost_coins;
     }
 
@@ -463,6 +488,13 @@ namespace FarmGame.Api
     }
 
     [Serializable]
+    public class FairUnclaimedPeriod
+    {
+        public long period;
+        public long points;
+    }
+
+    [Serializable]
     public class FairResponse
     {
         public long period;
@@ -472,6 +504,7 @@ namespace FarmGame.Api
         public long my_points;
         public List<FairLeaderboardEntry> leaderboard;
         public List<RewardTier> reward_tiers;
+        public List<FairUnclaimedPeriod> unclaimed_periods;
     }
 
     [Serializable]
@@ -480,5 +513,17 @@ namespace FarmGame.Api
         public long period;
         public long points_gained;
         public long total_points;
+        public RewardTier current_tier;
+    }
+
+    [Serializable]
+    public class ClaimResponse
+    {
+        public PlayerState player;
+        public long period;
+        public long points;
+        public long reward_coins;
+        public long reward_leaves;
+        public bool level_up;
     }
 }
