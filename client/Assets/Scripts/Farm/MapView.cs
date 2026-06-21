@@ -25,6 +25,10 @@ namespace FarmGame.Farm
         [SerializeField] private Vector2 farmCenterUv = new(0.105f, 0.586f);
         [SerializeField] private float farmTapRadiusUv = 0.085f;
 
+        [Header("Boats")]
+        [SerializeField] private string boatSpritePath = "Map/Boats/ship_sail";
+        [SerializeField] private Vector2 boatUv = new(0.8705f, 0.2033f);
+
         [Header("Water Animation")]
         [SerializeField, Range(0.5f, 6f)] private float waterTolerance = 3.28f;
         [SerializeField] private float waveScale = 30f;
@@ -54,6 +58,32 @@ namespace FarmGame.Farm
             ConfigureCamera();
             EnsureHud();
             EnsureCrops();
+            EnsureBoat(texture);
+        }
+
+        private void EnsureBoat(Texture2D mapTexture)
+        {
+            if (mapTexture == null) return;
+            var boatTexture = Resources.Load<Texture2D>(boatSpritePath);
+            if (boatTexture == null) return;
+
+            var sprite = Sprite.Create(
+                boatTexture,
+                new Rect(0f, 0f, boatTexture.width, boatTexture.height),
+                new Vector2(0.5f, 0.5f),
+                mapTexture.height);
+
+            var go = new GameObject("Boat_Sail");
+            go.transform.SetParent(transform, false);
+            go.transform.localPosition = new Vector3(
+                (boatUv.x - 0.5f) * _mapWidth,
+                (boatUv.y - 0.5f) * _mapHeight,
+                -0.02f);
+
+            var renderer = go.AddComponent<SpriteRenderer>();
+            renderer.sprite = sprite;
+            renderer.sortingOrder = 12;
+            go.AddComponent<WaterBob>();
         }
 
         private static void EnsureHud()
