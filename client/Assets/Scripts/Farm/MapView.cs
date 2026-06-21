@@ -25,9 +25,17 @@ namespace FarmGame.Farm
         [SerializeField] private Vector2 farmCenterUv = new(0.105f, 0.586f);
         [SerializeField] private float farmTapRadiusUv = 0.085f;
 
+        [Header("Water Animation")]
+        [SerializeField, Range(0.5f, 6f)] private float waterTolerance = 3.28f;
+        [SerializeField] private float waveScale = 30f;
+        [SerializeField] private float waveSpeed = 0.6f;
+        [SerializeField, Range(0f, 1f)] private float waveStrength = 0.346f;
+        [SerializeField, Range(0f, 1f)] private float waterSparkle = 0.636f;
+
         private Camera _camera;
         private MapCrops _crops;
         private MeshCollider _collider;
+        private Material _waterMaterial;
         private float _mapWidth = 1f;
         private float _mapHeight = 1f;
         private float _coverSize = 1f;
@@ -85,7 +93,16 @@ namespace FarmGame.Farm
             GetComponent<MeshFilter>().mesh = mesh;
             GetComponent<MeshCollider>().sharedMesh = mesh;
 
-            var material = new Material(Shader.Find("Unlit/Texture")) { mainTexture = texture };
+            var waterShader = Shader.Find("Farm/MapWater");
+            var material = new Material(waterShader != null ? waterShader : Shader.Find("Unlit/Texture"))
+            {
+                mainTexture = texture,
+            };
+            if (waterShader != null)
+            {
+                _waterMaterial = material;
+                ApplyWaterParams();
+            }
             GetComponent<MeshRenderer>().material = material;
 
             transform.SetPositionAndRotation(Vector3.zero, Quaternion.identity);
@@ -103,9 +120,20 @@ namespace FarmGame.Farm
             ClampPosition();
         }
 
+        private void ApplyWaterParams()
+        {
+            if (_waterMaterial == null) return;
+            _waterMaterial.SetFloat("_WaterTolerance", waterTolerance);
+            _waterMaterial.SetFloat("_WaveScale", waveScale);
+            _waterMaterial.SetFloat("_WaveSpeed", waveSpeed);
+            _waterMaterial.SetFloat("_WaveStrength", waveStrength);
+            _waterMaterial.SetFloat("_Sparkle", waterSparkle);
+        }
+
         private void Update()
         {
             if (_camera == null) return;
+            ApplyWaterParams();
             RecalculateZoomLimits();
 
             if (PointerOverUi()) return;
