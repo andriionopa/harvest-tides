@@ -3,6 +3,7 @@
 
 # Документація — тільки локально, не в git
 *.md
+!README.md
 
 # Rust (server/)
 server/target/
